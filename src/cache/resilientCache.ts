@@ -30,6 +30,9 @@ export type ReadThroughParams<T> = {
     // Ein Eintrag, der älter ist, gilt nicht als frisch (auch wenn seine TTL noch läuft). Er bleibt als
     // Notnagel erhalten, falls der Load nicht klappt.
     maxAgeMs?: number;
+    // Ein Eintrag gilt zusätzlich als frisch, solange er höchstens so alt ist (auch nach Ablauf seiner TTL). Für
+    // Loads, die der Server selbst bezahlt: dann darf ein Live Stand länger stehen bleiben. maxAgeMs gewinnt.
+    minFreshMs?: number;
 };
 
 /** Fehler, die keine Quelle als kaputt markieren sollen (duck typed, damit cache nichts aus upstream importiert). */
@@ -113,7 +116,12 @@ export class ResilientCache {
 
         const tooOld = params.maxAgeMs !== undefined && entry !== undefined && now - entry.fetchedAt > params.maxAgeMs;
 
-        if (entry && now <= entry.expiresAt && !tooOld) {
+        const withinMinFresh =
+            params.minFreshMs !== undefined &&
+            entry !== undefined &&
+            now - entry.fetchedAt <= params.minFreshMs;
+
+        if (entry && (now <= entry.expiresAt || withinMinFresh) && !tooOld) {
             this.counters.hits += 1;
             return this.toResult<T>(entry.value, "cache", entry.origin, entry.fetchedAt);
         }

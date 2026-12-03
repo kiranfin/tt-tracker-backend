@@ -3,12 +3,15 @@ import type { UpstreamPriority } from "./priority.js";
 
 const DEFAULT_WINDOW_MS = 30 * 60 * 1000;
 
-type Entry = { at: number; priority: UpstreamPriority };
+type Entry = { at: number; priority: UpstreamPriority; kind?: string };
 
 /**
  * Eigenes Budget: höchstens `budget` Requests im rollenden Fenster (Standard 30 Minuten, das Fenster
  * von myTischtennis). Hintergrundarbeit darf höchstens `backgroundShare` davon nutzen, der Rest bleibt
  * für Cache Misses, auf die ein Nutzer wartet. 0 schaltet das Budget ab.
+ *
+ * `kindLimits` kappt einzelne Datenarten (z.B. laufende Spielberichte), damit eine Art das Budget nie allein
+ * leert. Ein Limit von 0 oder weniger gilt als nicht gesetzt.
  */
 export class RequestWindow {
     private readonly entries: Entry[] = [];
@@ -18,6 +21,7 @@ export class RequestWindow {
         private readonly options: {
             windowMs?: number;
             backgroundShare?: number;
+            kindLimits?: Record<string, number>;
             now?: () => number;
         } = {}
     ) {}
@@ -34,12 +38,32 @@ export class RequestWindow {
         return Math.floor(this.budget * (this.options.backgroundShare ?? 1));
     }
 
-    assertAvailable(priority: UpstreamPriority = "interactive") {
+    private kindLimit(kind: string | undefined) {
+        const limit = kind ? this.options.kindLimits?.[kind] : undefined;
+
+        return limit !== undefined && limit > 0 ? limit : undefined;
+    }
+
+    assertAvailable(priority: UpstreamPriority = "interactive", kind?: string) {
         if (this.budget <= 0) {
             return;
         }
 
         this.prune();
+
+        const kindLimit = this.kindLimit(kind);
+
+        if (kind && kindLimit !== undefined) {
+            const ofKind = this.entries.filter((entry) => entry.kind === kind);
+
+            if (ofKind.length >= kindLimit) {
+                // Frei wird wieder etwas, sobald der älteste Eintrag dieser Art das Fenster verlässt.
+                throw new LocalRateLimitError(
+                    Math.max(1000, ofKind[0]!.at + this.windowMs - this.now()),
+                    "kind_budget_exhausted"
+                );
+            }
+        }
 
         const total = this.entries.length;
         const background = this.entries.filter((entry) => entry.priority === "background").length;
@@ -61,8 +85,8 @@ export class RequestWindow {
         }
     }
 
-    record(priority: UpstreamPriority = "interactive") {
-        this.entries.push({ at: this.now(), priority });
+    record(priority: UpstreamPriority = "interactive", kind?: string) {
+        this.entries.push({ at: this.now(), priority, kind });
     }
 
     /** Wie viele Hintergrund Requests noch ins Budget passen (ohne den Platz für Nutzer). */
@@ -91,7 +115,19 @@ export class RequestWindow {
                 ? Math.max(0, this.entries[0]!.at + this.windowMs - this.now())
                 : 0;
 
+        const byKind: Record<string, { used: number; limit: number }> = {};
+
+        for (const [kind, limit] of Object.entries(this.options.kindLimits ?? {})) {
+            if (limit > 0) {
+                byKind[kind] = {
+                    used: this.entries.filter((entry) => entry.kind === kind).length,
+                    limit
+                };
+            }
+        }
+
         return {
+            byKind,
             windowMinutes: Math.round(this.windowMs / 60000),
             max: this.budget,
             used,

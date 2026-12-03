@@ -153,6 +153,118 @@ describe("RequestWindow", () => {
         assert.throws(() => window.assertAvailable("interactive"));
     });
 
+    describe("kind limits", () => {
+        function createKinds(budget = 10, backgroundShare?: number) {
+            const clock = { now: 0 };
+            const window = new RequestWindow(budget, {
+                backgroundShare,
+                kindLimits: { MEETING: 3 },
+                now: () => clock.now
+            });
+
+            return { window, clock };
+        }
+
+        it("caps a kind while other kinds keep running", () => {
+            const { window } = createKinds();
+
+            for (let i = 0; i < 3; i += 1) {
+                window.assertAvailable("interactive", "MEETING");
+                window.record("interactive", "MEETING");
+            }
+
+            assert.throws(
+                () => window.assertAvailable("interactive", "MEETING"),
+                (error: unknown) =>
+                    error instanceof LocalRateLimitError && error.reason === "kind_budget_exhausted"
+            );
+
+            // Andere Arten und Requests ohne Art sind nicht betroffen, solange das Gesamtbudget reicht.
+            for (let i = 0; i < 7; i += 1) {
+                window.assertAvailable("interactive", i % 2 === 0 ? "CLUB_SCHEDULE" : undefined);
+                window.record("interactive", i % 2 === 0 ? "CLUB_SCHEDULE" : undefined);
+            }
+
+            assert.throws(
+                () => window.assertAvailable("interactive", "CLUB_SCHEDULE"),
+                (error: unknown) =>
+                    error instanceof LocalRateLimitError && error.reason === "budget_exhausted"
+            );
+        });
+
+        it("reports when the oldest entry of the kind leaves the window", () => {
+            const { window, clock } = createKinds();
+
+            window.record("interactive", "MEETING");
+            clock.now += 5 * 60 * 1000;
+            window.record("interactive", "MEETING");
+            window.record("interactive", "MEETING");
+            clock.now += 60 * 1000;
+
+            try {
+                window.assertAvailable("interactive", "MEETING");
+                assert.fail("expected the kind limit to apply");
+            } catch (error) {
+                assert.ok(error instanceof LocalRateLimitError);
+                assert.equal(error.reason, "kind_budget_exhausted");
+                // Der älteste Eintrag (t=0) verlässt das Fenster nach 30 Minuten, 6 Minuten sind vergangen.
+                assert.equal(error.retryAfterMs, WINDOW - 6 * 60 * 1000);
+            }
+
+            clock.now += WINDOW - 6 * 60 * 1000 + 1;
+            assert.doesNotThrow(() => window.assertAvailable("interactive", "MEETING"));
+        });
+
+        it("never answers sooner than a second", () => {
+            const { window, clock } = createKinds();
+
+            for (let i = 0; i < 3; i += 1) {
+                window.record("interactive", "MEETING");
+            }
+
+            clock.now = WINDOW - 10;
+
+            try {
+                window.assertAvailable("interactive", "MEETING");
+                assert.fail("expected the kind limit to apply");
+            } catch (error) {
+                assert.ok(error instanceof LocalRateLimitError);
+                assert.equal(error.retryAfterMs, 1000);
+            }
+        });
+
+        it("leaves the background share untouched and shows usage per kind", () => {
+            const { window } = createKinds(10, 0.6);
+
+            window.record("interactive", "MEETING");
+            window.record("interactive", "MEETING");
+
+            // 6 von 10 für Hintergrund, die Meeting Einträge davor ändern daran nichts.
+            for (let i = 0; i < 4; i += 1) {
+                window.assertAvailable("background", "CLUB_SCHEDULE");
+                window.record("background", "CLUB_SCHEDULE");
+            }
+
+            assert.equal(window.remainingForBackground(), 2);
+            assert.deepEqual(window.status().byKind, { MEETING: { used: 2, limit: 3 } });
+        });
+
+        it("ignores a limit of 0 and kinds without a limit", () => {
+            const window = new RequestWindow(10, { kindLimits: { MEETING: 0 } });
+
+            for (let i = 0; i < 10; i += 1) {
+                window.record("interactive", "MEETING");
+            }
+
+            assert.deepEqual(window.status().byKind, {});
+            assert.throws(
+                () => window.assertAvailable("interactive", "MEETING"),
+                (error: unknown) =>
+                    error instanceof LocalRateLimitError && error.reason === "budget_exhausted"
+            );
+        });
+    });
+
     it("treats 0 as unlimited", () => {
         const window = new RequestWindow(0);
 

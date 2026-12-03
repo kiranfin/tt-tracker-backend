@@ -45,6 +45,7 @@ function (`ResolvedAndroClubNrStore`), the source layer itself never sees the ca
 | `schedule`   | Refresh by match schedule: fresh until the end of the next match in the data (start plus 3 hours), capped at `max` (24 h, club schedule 12 h). While a match is running, every 10 minutes. Table and balances have no dates and take the window from the cached schedule of the same league or team (without it they keep `fresh`) |
 | `isEmpty`    | Marks an empty result (season not started, format moved). Held for `emptyFresh` (default 2 minutes) at most |
 | `staleMax`   | How long an expired entry stays usable: as answer for stale-while-revalidate and as fallback when myTT fails |
+| `serverFresh`| Only when the server pays (no device relay): an entry stays fresh at least this long after it was fetched. A live match is held for 3 minutes instead of 1, so one live match costs the server at most 10 fetches per 30 minutes. With a relay the phone pays and `fresh` applies. `readThrough` gets it as `minFreshMs`; `maxAgeMs` still wins |
 | `swr`        | Serve an expired entry at once and refresh it in the background. Off for live data (matches) and the personal TTR paths |
 | `priority`   | Queue priority of the load, `interactive` or `background`                        |
 
@@ -153,6 +154,11 @@ Everything that reaches myTT goes through `upstream/fetch.ts`:
 - a queue with limited parallelism and spacing, user requests go before background work
 - a rolling 30 minute budget (`MYTT_BUDGET_PER_30MIN`, default 90 of myTT's 360). Background work may use
   60 percent of it (`MYTT_BACKGROUND_SHARE`), the rest is left for cache misses a user waits for
+- a cap per data kind inside that budget (`MYTT_BUDGET_MEETING_PER_30MIN`, default 30 for `MEETING`), so live
+  matches can never use up the whole budget. The cap only counts what the server pays itself (relay answers never
+  pass the budget). When it is reached the load fails with `kind_budget_exhausted` (429 `RATE_LIMITED`, `reason` in the
+  error body, "Live Stände sind gerade gedrosselt"), and the cache serves the last score as `stale`. Other kinds keep
+  at least 60 of 90. `RequestWindow` takes `kindLimits`, `acquireUpstreamSlot` reads the kind from `upstream/dataKind.ts`
 - throttle: 2 requests in parallel, at least 1 second apart (background work takes at most one slot)
 - one circuit breaker per lane (`api` and `site`)
 - a real quota 429 (with `ratelimit` header) pauses both lanes until the window resets
@@ -160,6 +166,7 @@ Everything that reaches myTT goes through `upstream/fetch.ts`:
   exactly one probe request goes out, every new challenge doubles the pause up to 24 hours
 - the canary runs at most daily and is skipped during a challenge, with an open breaker or a tight budget
 - `/debug/status` shows breaker state, queue, budget, cache, store, background jobs and the challenge state. Under `data` it breaks the cache and the budget down per data kind: entries, fresh and stale count, age, the next refresh and how many upstream requests the kind caused in the last 30 minutes (interactive and background). `services/read.ts` tags every load with its kind (`upstream/dataKind.ts`) for that
+- `/debug/status` shows `serverLimit` and `serverUsed` per capped kind (`data.kinds.MEETING`) and `budget.byKind`
 - `/debug/status` also shows `relay` (served, misses, accepted, rejected and duplicate uploads, inbox entries, tickets)
 - the request log (`logs/requests.jsonl`) rotates at 20 MB, three old files are kept
 
@@ -222,3 +229,17 @@ App  --GET /api/... (x-tt-relay: 1)-->  Backend: the load runs again and reads t
 - Residual risk: a manipulated client can upload fake but well-formed data for a request reported to it.
   Mitigation: `RELAY_REQUIRE_AUTH=true` limits uploads to logged-in users, and `meta.origin: "relay"` makes the
   origin visible. The captcha is never solved, no browser fingerprint is faked.
+
+## Meeting routes
+
+- `GET /api/meetings/:meetingId/live` is the full match report (about 25 KB), `GET /api/meetings/:meetingId/score`
+  the slim score (under 3 KB: teams, score, one entry per game with sets, winner and last names). Both use the same
+  cache entry (`getMeeting`), so the score costs no extra myTT request and works with the relay the same way.
+  `toMeetingScore` lives in `services/meeting.ts`. `meta.fetchedAt` and `meta.cacheTtlMs` are in the response: the app
+  plans its next poll with them. For a live match without relay `cacheTtlMs` is the 3 minutes of `serverFresh`.
+- Both send a weak `ETag` over `data` (not `meta`), so it only changes when the score changes. A matching
+  `If-None-Match` gives 304 without a body, with `x-tt-source`, `x-tt-fetched-at` and `x-tt-cache-ttl-ms` headers for
+  planning. A response with open relay requests (`relay.requests` or 409) is never answered with 304.
+- `@fastify/compress` compresses responses over 1 KB with gzip or deflate (no Brotli, React Native's OkHttp only unpacks gzip for sure).
+- `test/liveLoad.test.ts` simulates 30 minutes of live polling with a mocked clock and a fake myTT: relay clients
+  cost the server nothing, 5 live matches without relay stay at 30 fetches, other kinds keep loading.

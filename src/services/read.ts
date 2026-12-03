@@ -4,7 +4,13 @@ import {
     readThrough,
     type ReadThroughResult
 } from "../cache/index.js";
-import { DATA_POLICIES, getFreshMs, type DataKind, type FreshContext } from "../policies.js";
+import {
+    DATA_POLICIES,
+    getFreshMs,
+    type DataKind,
+    type FreshContext,
+    type Policy
+} from "../policies.js";
 import { getMatchWindow, type MatchWindow } from "../sources/scheduleDates.js";
 import { getRequestContext } from "../requestContext.js";
 import { runWithDataKind } from "../upstream/dataKind.js";
@@ -42,7 +48,7 @@ export async function readByPolicy<T>(params: {
     // Zusatzwissen für die Frische, wird erst beim Speichern des geladenen Werts ausgewertet.
     freshContext?: () => FreshContext;
 }): Promise<ServiceResult<T>> {
-    const policy = DATA_POLICIES[params.kind];
+    const policy = DATA_POLICIES[params.kind] as Policy<T>;
     const kindLoad = () => runWithDataKind(params.kind, params.load);
     const isBackground = policy.priority === "background";
 
@@ -52,6 +58,16 @@ export async function readByPolicy<T>(params: {
     // Höchstalter nur über das Relay und nur für Datenarten, die dafür vorgesehen sind: dann holt das Handy
     // die Daten, die Server IP zahlt nie. Ohne Relay gilt allein die Frische aus der Policy.
     const maxAgeMs = relay && policy.refreshable === true ? getRequestContext()?.maxAgeMs : undefined;
+
+    // Ohne Relay zahlt die Server IP. Dann darf ein Eintrag länger frisch bleiben (z.B. ein Live Spiel 3 statt 1 Minute).
+    // Der Wert dafür kommt aus dem aktuellen Cache Eintrag, auch wenn der schon abgelaufen ist.
+    let minFreshMs: number | undefined;
+
+    if (!relay && policy.serverFresh) {
+        const current = peekUsableCached<T>(params.key);
+
+        minFreshMs = current === undefined ? undefined : policy.serverFresh(current, Date.now());
+    }
 
     // Ob der Load dieses Aufrufs selbst lief (und nicht an einen fremden In-flight Load gehängt wurde).
     let ownLoadRan = false;
@@ -89,6 +105,7 @@ export async function readByPolicy<T>(params: {
             // Antworten gleich verarbeitet werden. Fehlt eine, kommt der alte Stand als "stale".
             swr: relay ? false : policy.swr,
             maxAgeMs,
+            minFreshMs,
             load: isBackground ? () => runInBackground(load) : load,
             refreshLoad: () => runInBackground(kindLoad)
         });
