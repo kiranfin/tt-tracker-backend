@@ -1,5 +1,5 @@
-import { ClubPlayersResponseSchema } from "../schemas.js";
-import type { ClubPlayersResponse } from "../schemas.js";
+import { AndroRankingChunkSchema, ClubPlayersResponseSchema } from "../schemas.js";
+import type { AndroRankingChunk, ClubPlayersResponse } from "../schemas.js";
 import { parseUpstream } from "../upstream/parse.js";
 import { getRouteDataWithHtmlFallback } from "./request.js";
 import { searchClubs } from "./search.js";
@@ -269,6 +269,76 @@ function getInitialAndroClubNrResolution(params: {
     };
 }
 
+/**
+ * Eine Zeile der Andro Rangliste in die App Form. Die Vereinsliste und die Rangliste nutzen dieselbe Abbildung.
+ * `position` ist der Platz im abgefragten Filter (bei der Vereinsliste der Platz im Verein).
+ */
+export function normalizeAndroEntry(
+    rawEntry: unknown,
+    fallback: {
+        // Verband und Vereinsnummer, falls die Zeile sie nicht selbst trägt (Vereinsliste: die angefragten).
+        organization: string | null;
+        clubNr: string | null;
+        clickttClubId: string | null;
+    }
+) {
+    const entry = asRecord(rawEntry);
+
+    const firstname = asNullableString(entry.firstname) ?? "";
+    const lastname = asNullableString(entry.lastname) ?? "";
+    const fullName = `${firstname} ${lastname}`.trim();
+
+    const personId = asNullableString(entry.personId);
+    const externalId = asNullableString(entry.external_id);
+    const association = asNullableString(entry.fedNickname) ?? fallback.organization;
+    const clubNr = asNullableString(entry.clubNr) ?? fallback.clubNr;
+    const position = asNullableNumber(entry.position);
+    const rankingIdentity = personId ?? (fullName.length > 0 ? fullName : "unknown");
+
+    return {
+        person_id: personId,
+        internal_id: personId,
+
+        firstname,
+        lastname,
+        full_name: fullName,
+
+        ttr: asNullableNumber(entry.fedRank),
+        qttr: asNullableNumber(entry.fedRank),
+        player_qttr: asNullableNumber(entry.fedRank),
+
+        rank: position,
+        club_rank: position,
+        position,
+        global_rank: asNullableNumber(entry.rank),
+        national_rank: asNullableNumber(entry.germanRank),
+
+        gender: normalizeAndroGender(entry.gender),
+        gender_raw: asNullableString(entry.gender),
+        country: asNullableString(entry.country),
+        continent: asNullableString(entry.continent),
+
+        club_nr: clubNr,
+        clicktt_club_id: fallback.clickttClubId,
+        club_name: asNullableString(entry.clubName),
+        association,
+
+        match_count: asNullableNumber(entry.matchCount),
+        few_games: asNullableNumber(entry.fewGames),
+        last_year_no_games: asNullableString(entry.lastYearNoGames),
+
+        club_sex_rank: asNullableNumber(entry.clubSexRank),
+        german_sex_rank: asNullableNumber(entry.germanSexRank),
+
+        external_id: externalId,
+        player_url: externalId
+            ? `https://www.mytischtennis.de/community/external-profile?user-id=${externalId}`
+            : null,
+
+        ranking_id: [association, clubNr, position ?? "unknown", rankingIdentity].join(":")
+    };
+}
+
 function normalizeAndroRankingResponse(params: {
     value: unknown;
     organization: string;
@@ -302,69 +372,13 @@ function normalizeAndroRankingResponse(params: {
 
     const entries = Array.isArray(block.entries) ? block.entries : [];
 
-    const data = entries.map((rawEntry) => {
-        const entry = asRecord(rawEntry);
-
-        const firstname = asNullableString(entry.firstname) ?? "";
-        const lastname = asNullableString(entry.lastname) ?? "";
-        const fullName = `${firstname} ${lastname}`.trim();
-
-        const personId = asNullableString(entry.personId);
-        const externalId = asNullableString(entry.external_id);
-        const association =
-            asNullableString(entry.fedNickname) ?? params.organization;
-        const clubNr = asNullableString(entry.clubNr) ?? params.androClubNr;
-        const position = asNullableNumber(entry.position);
-        const rankingIdentity =
-            personId ?? (fullName.length > 0 ? fullName : "unknown");
-
-        return {
-            person_id: personId,
-            internal_id: personId,
-
-            firstname,
-            lastname,
-            full_name: fullName,
-
-            ttr: asNullableNumber(entry.fedRank),
-            qttr: asNullableNumber(entry.fedRank),
-            player_qttr: asNullableNumber(entry.fedRank),
-
-            rank: position,
-            club_rank: position,
-            global_rank: asNullableNumber(entry.rank),
-            national_rank: asNullableNumber(entry.germanRank),
-
-            gender: normalizeAndroGender(entry.gender),
-            gender_raw: asNullableString(entry.gender),
-            country: asNullableString(entry.country),
-            continent: asNullableString(entry.continent),
-
-            club_nr: clubNr,
-            clicktt_club_id: params.clickttClubId,
-            club_name: asNullableString(entry.clubName),
-            association,
-
-            match_count: asNullableNumber(entry.matchCount),
-            few_games: asNullableNumber(entry.fewGames),
-            last_year_no_games: asNullableString(entry.lastYearNoGames),
-
-            club_sex_rank: asNullableNumber(entry.clubSexRank),
-            german_sex_rank: asNullableNumber(entry.germanSexRank),
-
-            external_id: externalId,
-            player_url: externalId
-                ? `https://www.mytischtennis.de/community/external-profile?user-id=${externalId}`
-                : null,
-
-            ranking_id: [
-                association,
-                clubNr,
-                position ?? "unknown",
-                rankingIdentity
-            ].join(":")
-        };
-    });
+    const data = entries.map((rawEntry) =>
+        normalizeAndroEntry(rawEntry, {
+            organization: params.organization,
+            clubNr: params.androClubNr,
+            clickttClubId: params.clickttClubId
+        })
+    );
 
     return parseUpstream(ClubPlayersResponseSchema, {
         data,
@@ -500,4 +514,115 @@ export async function getClubPlayersFromAndroRanking(params: {
         sourcePath: initial.sourcePath,
         resolutionSource: "unresolved"
     });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Gesamte Rangliste (ohne Vereinsfilter)
+// ---------------------------------------------------------------------------------------------
+
+export type AndroGender = "all" | "male" | "female";
+
+/** Filter der Rangliste. Werte sind schon geprüft (siehe services/androRanking.ts). */
+export type AndroRankingFilter = {
+    // DE: Deutsche und gleichgestellte (deutsche Rangliste), all: weltweit.
+    country: "all" | "DE";
+    gender: AndroGender;
+    // Verbands Pattern (z.B. "DE.SW.R5.20") oder "all".
+    association: string;
+    birthFrom: number;
+    birthTo: number;
+    ttrFrom: number;
+    ttrTo: number;
+    // true: aktueller Q-TTR, false: Stand des letzten Stichtags.
+    currentRanking: boolean;
+};
+
+/** Zeilen pro Abruf, größer erlaubt die Seite nicht. */
+export const ANDRO_CHUNK_SIZE = 100;
+
+// Die Seite kennt "m" und "w", andere Werte (z.B. "male") werden stillschweigend als "all" gelesen.
+const ANDRO_GENDER_PARAMS: Record<AndroGender, string> = {
+    all: "all",
+    male: "m",
+    female: "w"
+};
+
+export function buildAndroRankingFilterParams(filter: AndroRankingFilter, chunk: number) {
+    const params = new URLSearchParams({
+        continent: "all",
+        // Ohne Login filtert nur "Deutschland" zusammen mit germans-ranking nach der deutschen Rangliste
+        // (Plätze "germanRank"). "DE" kennt die Seite nicht.
+        country: filter.country === "DE" ? "Deutschland" : "all",
+        gender: ANDRO_GENDER_PARAMS[filter.gender],
+        as: filter.association,
+        "birth-range": `${filter.birthFrom};${filter.birthTo}`,
+        "ttr-range": `${filter.ttrFrom};${filter.ttrTo}`,
+        "results-per-page": String(ANDRO_CHUNK_SIZE),
+        page: String(chunk),
+        "current-ranking": filter.currentRanking ? "yes" : "no",
+        // Ohne diesen Schalter liefert die Seite ohne Login keine Zeilen.
+        "all-players": "on",
+        _data: "routes/$"
+    });
+
+    if (filter.country === "DE") {
+        params.set("germans-ranking", "on");
+    }
+
+    return params;
+}
+
+function readAndroAssociations(block: Record<string, unknown>) {
+    const list = asRecord(block.regions).associations;
+
+    if (!Array.isArray(list)) {
+        return [];
+    }
+
+    return list.flatMap((item) => {
+        const record = asRecord(item);
+        const name = asNullableString(record.name);
+        const pattern = asNullableString(record.pattern);
+
+        return name && pattern ? [{ name, pattern }] : [];
+    });
+}
+
+/**
+ * Ein Abruf der Rangliste: bis zu 100 Zeilen ab `(chunk - 1) * 100` im Filter. Ohne Login zeigt myTT
+ * höchstens `maxRows` Zeilen (300), also gibt es die Abrufe 1 bis 3.
+ */
+export async function getAndroRankingChunk(
+    filter: AndroRankingFilter,
+    chunk: number
+): Promise<AndroRankingChunk> {
+    const searchParams = buildAndroRankingFilterParams(filter, chunk);
+
+    const raw = await getRouteDataWithHtmlFallback({
+        name: "andro_ranking_list",
+        path: ANDRO_RANKING_PATH,
+        searchParams,
+        schema: {
+            parse: (value) => value
+        },
+        extraHeaders: ANDRO_RANKING_HEADERS
+    });
+
+    const block = findAndroRankingBlock(raw);
+    const rawEntries = Array.isArray(block?.entries) ? block.entries : [];
+
+    const entries = rawEntries.map((rawEntry) =>
+        normalizeAndroEntry(rawEntry, { organization: null, clubNr: null, clickttClubId: null })
+    );
+
+    return parseUpstream(
+        AndroRankingChunkSchema,
+        {
+            entries,
+            total: asNullableNumber(block?.resultLength) ?? entries.length,
+            max_rows: asNullableNumber(block?.maxRows),
+            associations: block ? readAndroAssociations(block) : []
+        },
+        "andro_ranking_list"
+    );
 }

@@ -82,6 +82,30 @@ export const cacheKeys = {
         ].join(":"),
     androClubNr: (organization: string, clubNumber: string) =>
         `andro-club-nr:${organization.toUpperCase()}:${clubNumber}`,
+    // Der Filter ist schon geprüft und auf erlaubte Werte begrenzt, daher stehen alle Felder im Key.
+    androRanking: (
+        filter: {
+            country: string;
+            gender: string;
+            association: string;
+            birthFrom: number;
+            birthTo: number;
+            ttrFrom: number;
+            ttrTo: number;
+            currentRanking: boolean;
+        },
+        chunk: number
+    ) =>
+        [
+            "andro-ranking",
+            filter.country,
+            filter.gender,
+            filter.association,
+            `${filter.birthFrom}-${filter.birthTo}`,
+            `${filter.ttrFrom}-${filter.ttrTo}`,
+            filter.currentRanking ? "current" : "previous",
+            chunk
+        ].join(":"),
 
     // v2: ältere Einträge enthalten bei weiterleitenden Verbänden Gruppen statt Ebenen.
     leagueRegions: (association: string, season: string) =>
@@ -137,6 +161,7 @@ const KIND_BY_PREFIX: Record<string, string> = {
     "club-players-andro": "CLUB_PLAYERS",
     "club-schedule": "CLUB_SCHEDULE",
     "andro-club-nr": "ANDRO_CLUB_NR",
+    "andro-ranking": "ANDRO_RANKING",
     "league-regions": "LEAGUE_REGIONS",
     "league-classes": "LEAGUE_CLASSES",
     "league-table": "LEAGUE_TABLE",

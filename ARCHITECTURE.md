@@ -64,6 +64,26 @@ priority): missing club logos (`/api/clubs/logos` only answers from the cache an
 `meta.pending`) and the search for the Andro club number. Nothing is planned during a challenge or
 when the background budget is used up.
 
+## Andro ranking (whole list and placement)
+
+`GET /api/rankings/andro` and `GET /api/rankings/andro/placement` (`routes/rankingRoutes.ts`, `services/androRanking.ts`,
+`mytt/androRanking.ts`, pure math in `rating/placementWindow.ts`). Data kind `ANDRO_RANKING` (12 h, refreshable, an empty
+chunk is rechecked after 30 min), key `andro-ranking:<country>:<gender>:<association>:<birth>:<ttr>:<period>:<chunk>`.
+
+- **Source facts (checked 2026-12-03, without login):** the page needs `all-players=on`, otherwise it returns no rows.
+  `gender` takes `m` or `w` (`male` is read as all). The German list is `country=Deutschland` plus `germans-ranking=on`
+  (`country=DE` filters nothing). Every filter shows at most `maxRows` (300) rows, at 100 rows per request. Equal Q-TTR
+  gets consecutive places (`position` in the filter, `germanRank`, `germanSexRank` overall), the places have small gaps.
+  `as=<pattern>` (association) only filters together with `country=Deutschland` and then reports one page of 100 rows.
+- **List:** the app page (20 rows, 15 pages) maps to chunk `ceil(page / 5)` of 100 rows. Pages 1 to 5 cost one request,
+  all 15 at most three. The association list for the filter menu comes with every chunk.
+- **Placement:** the own row comes from the club list (`lookupPublicPlayer`, usually cached, so `ranks` on the public
+  rating also cost nothing). The neighbours sit in the group with `ttr-range = q;q` (German list, chosen gender): its first
+  row gives the start place, own place minus start place is the position in the group, which gives the chunk. Missing rows
+  at the top or bottom come from the group with Q-TTR + 1 (last chunk) or Q-TTR - 1 (first chunk). At most three requests
+  (all cached), rows that do not fit in are left out. A player behind row 300 of the group gets only the own row
+  (`beyond_limit`). Follows the gender filter only, a player of the other gender gets `in_filter: false`.
+
 ## Personal data and sharing
 
 Data that needs a myTT login is fetched by the phone only, with the cookie on the device. The server holds
