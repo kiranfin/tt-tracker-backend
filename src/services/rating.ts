@@ -1,5 +1,10 @@
 import { cacheKeys } from "../cacheKeys.js";
-import { findPlayerInClubList, normalizePlayerId, toPublicRating } from "../mytt/rating.js";
+import {
+    findPlayerInClubList,
+    normalizePlayerId,
+    toPublicRanks,
+    toPublicRating
+} from "../mytt/rating.js";
 import type { ClubPlayer } from "../schemas.js";
 import { getClubPlayerList } from "./club.js";
 import { readByPolicy, type ResponseMeta } from "./read.js";
@@ -14,6 +19,8 @@ export type PlayerClub = {
 export type PublicPlayerHit = {
     club: PlayerClub;
     player: ClubPlayer;
+    // Spieler in der Vereinsliste (für den Vereinsrang "x von n").
+    clubSize: number;
     // Herkunft und Alter der Vereinsliste, aus der der Spieler stammt.
     meta: ResponseMeta;
 };
@@ -125,6 +132,7 @@ export async function lookupPublicPlayer(params: {
                 clubName: club.clubName ?? player.club_name ?? ""
             },
             player,
+            clubSize: list.value.data.length,
             meta: list.meta
         } satisfies PublicPlayerHit;
     }
@@ -152,7 +160,7 @@ export async function lookupPublicPlayer(params: {
     return club ? tryClub(club) : null;
 }
 
-/** Öffentlicher TTR aus der Andro Rangliste des Vereins, ohne myTischtennis Login. */
+/** Öffentlicher TTR und Plätze aus der Andro Rangliste des Vereins, ohne myTischtennis Login. */
 export async function getPublicPlayerRating(params: {
     nuid: string;
     name: string;
@@ -168,6 +176,8 @@ export async function getPublicPlayerRating(params: {
             nuid: params.nuid,
             available: rating !== null,
             rating,
+            // Aus derselben Vereinszeile wie der TTR, kostet keinen weiteren Abruf.
+            ranks: hit ? toPublicRanks(hit.player, hit.clubSize) : null,
             club: hit?.club ?? null
         },
         meta: hit ? hit.meta : ({ source: "upstream" } satisfies ResponseMeta)

@@ -1,0 +1,276 @@
+{
+ "pageContent": {
+  "blockLoaderData": {
+   "f87d4e7c-83f1-4e68-b0ec-f12fc0f1b9d5": {
+    "area": "all",
+    "association": "all",
+    "birthRange": [
+     1926,
+     2021
+    ],
+    "currentPage": 0,
+    "district": "all",
+    "entries": [
+     {
+      "rank": 38375,
+      "clubNr": "42038",
+      "gender": "female",
+      "country": "Deutschland",
+      "fedRank": 1500,
+      "clubName": "TSV Nieder-Ramstadt",
+      "fewGames": 1178,
+      "lastname": "Muster",
+      "personId": "NU900001",
+      "position": 1,
+      "continent": "Europa",
+      "firstname": "Anna",
+      "germanRank": 38375,
+      "matchCount": 1178,
+      "clubSexRank": 1,
+      "external_id": "00000000-0000-4000-8000-000000000000",
+      "fedNickname": "HeTTV",
+      "licencePart": [],
+      "germanSexRank": 1648,
+      "lastYearNoGames": "no",
+      "hasMultipleClubs": null
+     },
+     {
+      "rank": 38376,
+      "clubNr": "4421470",
+      "gender": "male",
+      "country": "Deutschland",
+      "fedRank": 1500,
+      "clubName": "SG Cleverns-Sandel",
+      "fewGames": 1154,
+      "lastname": "Beispiel",
+      "personId": "NU900002",
+      "position": 2,
+      "continent": "Europa",
+      "firstname": "Ben",
+      "germanRank": 38376,
+      "matchCount": 1154,
+      "clubSexRank": 7,
+      "external_id": "00000000-0000-4000-8000-000000000001",
+      "fedNickname": "TTVN",
+      "licencePart": [],
+      "germanSexRank": 36728,
+      "lastYearNoGames": "no",
+      "hasMultipleClubs": null
+     },
+     {
+      "rank": 38377,
+      "clubNr": "312052",
+      "gender": "male",
+      "country": "Deutschland",
+      "fedRank": 1500,
+      "clubName": "TSV Moorenweis",
+      "fewGames": 1075,
+      "lastname": "Probe",
+      "personId": "NU900003",
+      "position": 3,
+      "continent": "Europa",
+      "firstname": "Carla",
+      "germanRank": 38377,
+      "matchCount": 1075,
+      "clubSexRank": 3,
+      "external_id": "00000000-0000-4000-8000-000000000002",
+      "fedNickname": "ByTTV",
+      "licencePart": [],
+      "germanSexRank": 36729,
+      "lastYearNoGames": "no",
+      "hasMultipleClubs": null
+     },
+     {
+      "rank": 38378,
+      "clubNr": "11601",
+      "gender": "male",
+      "country": "Deutschland",
+      "fedRank": 1500,
+      "clubName": "TTC Waldniel",
+      "fewGames": 1068,
+      "lastname": "Test",
+      "personId": "NU900004",
+      "position": 4,
+      "continent": "Europa",
+      "firstname": "David",
+      "germanRank": 38378,
+      "matchCount": 1068,
+      "clubSexRank": 22,
+      "external_id": "00000000-0000-4000-8000-000000000003",
+      "fedNickname": "WTTV",
+      "licencePart": [],
+      "germanSexRank": 36730,
+      "lastYearNoGames": "no",
+      "hasMultipleClubs": null
+     },
+     {
+      "rank": 38379,
+      "clubNr": "4473700",
+      "gender": "male",
+      "country": "Deutschland",
+      "fedRank": 1500,
+      "clubName": "Spvg. Oldendorf",
+      "fewGames": 1044,
+      "lastname": "Fixture",
+      "personId": "NU900005",
+      "position": 5,
+      "continent": "Europa",
+      "firstname": "Eva",
+      "germanRank": 38379,
+      "matchCount": 1044,
+      "clubSexRank": 22,
+      "external_id": "00000000-0000-4000-8000-000000000004",
+      "fedNickname": "TTVN",
+      "licencePart": [],
+      "germanSexRank": 36731,
+      "lastYearNoGames": "no",
+      "hasMultipleClubs": null
+     },
+     {
+      "rank": 38380,
+      "clubNr": "4460300",
+      "gender": "female",
+      "country": "Deutschland",
+      "fedRank": 1500,
+      "clubName": "Blau-Weiß Bümmerstede",
+      "fewGames": 1025,
+      "lastname": "Demo",
+      "personId": "NU900006",
+      "position": 6,
+      "continent": "Europa",
+      "firstname": "Felix",
+      "germanRank": 38380,
+      "matchCount": 1025,
+      "clubSexRank": 3,
+      "external_id": "00000000-0000-4000-8000-000000000005",
+      "fedNickname": "TTVN",
+      "licencePart": [],
+      "germanSexRank": 1649,
+      "lastYearNoGames": "no",
+      "hasMultipleClubs": null
+     },
+     {
+      "rank": 38380,
+      "clubNr": "4460300",
+      "gender": "female",
+      "country": "Frankreich",
+      "fedRank": 1500,
+      "clubName": "Blau-Weiß Bümmerstede",
+      "fewGames": 1025,
+      "lastname": "Ausland",
+      "personId": "NU900007",
+      "position": 7,
+      "continent": "Europa",
+      "firstname": "Gast",
+      "germanRank": null,
+      "matchCount": 1025,
+      "clubSexRank": 3,
+      "external_id": null,
+      "fedNickname": "Ausland",
+      "licencePart": [],
+      "germanSexRank": null,
+      "lastYearNoGames": "no",
+      "hasMultipleClubs": null
+     }
+    ],
+    "gender": "all",
+    "germansRanking": "on",
+    "maxRows": 218,
+    "numberOfPages": 3,
+    "country": "all",
+    "continent": "all",
+    "regions": {
+     "associations": [
+      {
+       "name": "Baden",
+       "pattern": "DE.SW.R5.01"
+      },
+      {
+       "name": "Bayern",
+       "pattern": "DE.SU.R1.02"
+      },
+      {
+       "name": "Berlin",
+       "pattern": "DE.NO.R6.03"
+      },
+      {
+       "name": "Brandenburg",
+       "pattern": "DE.NO.R6.04"
+      },
+      {
+       "name": "Bremen",
+       "pattern": "DE.NO.R6.05"
+      },
+      {
+       "name": "Hamburg",
+       "pattern": "DE.NO.R6.06"
+      },
+      {
+       "name": "Hessen",
+       "pattern": "DE.WE.R4.07"
+      },
+      {
+       "name": "Mecklenburg-Vorpommern",
+       "pattern": "DE.NO.R6.08"
+      },
+      {
+       "name": "Niedersachsen",
+       "pattern": "DE.NO.R2.09"
+      },
+      {
+       "name": "Nordrhein-Westfalen",
+       "pattern": "DE.WE.R3.19"
+      },
+      {
+       "name": "Pfalz",
+       "pattern": "DE.SW.R7.10"
+      },
+      {
+       "name": "Rheinland-Rheinhessen",
+       "pattern": "DE.SW.R7.12"
+      },
+      {
+       "name": "Saarland",
+       "pattern": "DE.SW.R7.13"
+      },
+      {
+       "name": "Sachsen",
+       "pattern": "DE.SU.R8.14"
+      },
+      {
+       "name": "Sachsen-Anhalt",
+       "pattern": "DE.SU.R8.15"
+      },
+      {
+       "name": "Schleswig-Holstein",
+       "pattern": "DE.NO.R6.16"
+      },
+      {
+       "name": "TTBW",
+       "pattern": "DE.SW.R5.20"
+      },
+      {
+       "name": "Thüringen",
+       "pattern": "DE.SU.R8.18"
+      }
+     ],
+     "districts": [],
+     "areas": []
+    },
+    "resultLength": 218,
+    "resultsPerPage": 100,
+    "ttrRange": [
+     1500,
+     1500
+    ],
+    "currentRanking": "yes",
+    "userRanking": [],
+    "allPlayers": "on",
+    "clubNr": "",
+    "fedNickname": ""
+   }
+  }
+ },
+ "userContentAccessLevel": "public",
+ "pageUrl": "https://www.mytischtennis.de/rankings/andro-rangliste?continent=all&results-per-page=100&all-players=on&current-ranking=yes&birth-range=1926%3B2021&page=1&ttr-range=1500%3B1500&country=all&germans-ranking=on&as=all&gender=all"
+}

@@ -1,5 +1,6 @@
 import { config } from "./config.js";
 import type {
+    AndroRankingChunk,
     ClubPlayersResponse,
     ClubScheduleResponse,
     LeagueScheduleResponse,
@@ -159,6 +160,15 @@ export const DATA_POLICIES = {
     }),
     // Aufgelöste Andro Vereinsnummer (click-TT Nummer zu Andro Nummer).
     ANDRO_CLUB_NR: policy<string>(30 * DAY),
+
+    // Andro Rangliste (Q-TTR), ein Abruf mit bis zu 100 Zeilen pro Filter und Abschnitt. Auch die Gleichstands
+    // Gruppen für den Ausschnitt um die eigene Platzierung. Ein leerer Abruf (z.B. Gruppe ohne Spieler oder
+    // ein Aussetzer bei myTT) wird nach 30 Minuten neu geprüft, nicht erst nach 12 Stunden.
+    ANDRO_RANKING: policy<AndroRankingChunk>(12 * HOUR, {
+        isEmpty: (chunk) => chunk.entries.length === 0,
+        emptyFresh: 30 * MINUTE,
+        refreshable: true
+    }),
 
     // Ligen
     LEAGUE_REGIONS: policy<{ regions: unknown[] }>(7 * DAY, {

@@ -86,6 +86,19 @@ describe("cache key kinds", () => {
             cacheKeys.clubPlayers("TTBW", "1"),
             cacheKeys.clubSchedule({ organization: "TTBW", clubNumber: "1", season: "26--27", clubSlug: "x" }),
             cacheKeys.androClubNr("TTBW", "1"),
+            cacheKeys.androRanking(
+                {
+                    country: "DE",
+                    gender: "all",
+                    association: "all",
+                    birthFrom: 1926,
+                    birthTo: 2021,
+                    ttrFrom: 100,
+                    ttrTo: 3000,
+                    currentRanking: true
+                },
+                1
+            ),
             cacheKeys.leagueRegions("TTBW", "26--27"),
             cacheKeys.leagueClasses("TTBW", "26--27", "ligen", "x"),
             cacheKeys.leagueTable("TTBW", "26--27", "9", "x", "gesamt"),

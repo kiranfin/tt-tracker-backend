@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { cacheKeys } from "../src/cacheKeys.js";
+import { cacheKeys, kindOfKey } from "../src/cacheKeys.js";
 import {
     DATA_POLICIES,
     EMPTY_RESULT_FRESH_MS,
@@ -55,6 +55,8 @@ describe("data policies", () => {
         assert.equal(getFreshMs("LEAGUE_CLASSES", { classes: [1] }), 7 * DAY);
         assert.equal(getFreshMs("PLAYER_CLUB", null), EMPTY_RESULT_FRESH_MS);
         assert.equal(getFreshMs("PLAYER_CLUB", { clubNumber: "1" }), 12 * HOUR);
+        assert.equal(getFreshMs("ANDRO_RANKING", { entries: [] }), 30 * MINUTE);
+        assert.equal(getFreshMs("ANDRO_RANKING", { entries: [{}] }), 12 * HOUR);
     });
 
     it("rechecks an incomplete estimate quickly", () => {
@@ -222,6 +224,7 @@ describe("refreshable kinds", () => {
             .sort();
 
         assert.deepEqual(refreshable, [
+            "ANDRO_RANKING",
             "CLUB_PLAYERS",
             "CLUB_SCHEDULE",
             "LEAGUE_SCHEDULE",
@@ -260,6 +263,23 @@ describe("cache keys", () => {
         assert.equal(cacheKeys.clubTeams("TTBW", "1"), "club-teams:TTBW:1");
         assert.equal(cacheKeys.clubPlayers(" ttbw ", " 1 ", undefined), "club-players-andro:TTBW:1:");
         assert.equal(cacheKeys.clubPlayersByName("k", "TTV Abc"), "k:ttv abc");
+        assert.equal(
+            cacheKeys.androRanking(
+                {
+                    country: "DE",
+                    gender: "female",
+                    association: "DE.SW.R5.20",
+                    birthFrom: 2008,
+                    birthTo: 2021,
+                    ttrFrom: 100,
+                    ttrTo: 3000,
+                    currentRanking: true
+                },
+                2
+            ),
+            "andro-ranking:DE:female:DE.SW.R5.20:2008-2021:100-3000:current:2"
+        );
+        assert.equal(kindOfKey("andro-ranking:DE:all:all:1926-2021:100-3000:previous:1"), "ANDRO_RANKING");
         assert.equal(
             cacheKeys.clubSchedule({
                 organization: "TTBW",

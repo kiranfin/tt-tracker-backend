@@ -45,3 +45,26 @@ export function toPublicRating(
 
     return { value, source: "public", asOf };
 }
+
+/** Plätze eines Spielers aus derselben Zeile der Vereinsliste, ohne weiteren Abruf. */
+export type PublicRanks = {
+    // "m", "w" oder null: Welche Wertung `germanyGender` meint.
+    gender: string | null;
+    world: number | null;
+    germany: number | null;
+    germanyGender: number | null;
+    club: number | null;
+    // Spieler in der Vereinsliste, für "Platz 3 von 41".
+    clubSize: number;
+};
+
+export function toPublicRanks(player: ClubPlayer, clubSize: number): PublicRanks {
+    return {
+        gender: player.gender ?? null,
+        world: asNullableNumber(player.global_rank),
+        germany: asNullableNumber(player.national_rank),
+        germanyGender: asNullableNumber(player.german_sex_rank),
+        club: asNullableNumber(player.club_rank),
+        clubSize
+    };
+}

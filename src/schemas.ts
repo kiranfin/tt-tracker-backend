@@ -186,6 +186,25 @@ export const ClubPlayersResponseSchema = z
     })
     .passthrough();
 
+/** Eine Zeile der Andro Rangliste, dieselbe Form wie in der Vereinsliste plus `position` (Platz im Filter). */
+export const AndroRankingEntrySchema = ClubPlayerSchema.extend({
+    position: StringOrNumberSchema.nullable().optional()
+});
+
+/** Ein Abruf (bis zu 100 Zeilen) der Rangliste samt Verbandsliste für das Filter Menü. */
+export const AndroRankingChunkSchema = z.object({
+    entries: z.array(AndroRankingEntrySchema),
+    // Zeilen im Filter laut myTT, ohne Login höchstens `max_rows`.
+    total: z.number(),
+    max_rows: z.number().nullable(),
+    associations: z.array(
+        z.object({
+            name: z.string(),
+            pattern: z.string()
+        })
+    )
+});
+
 export const LeagueTableRowSchema = z.object({
     club_id: StringOrNumberSchema.nullable().optional(),
     team_id: StringOrNumberSchema.nullable().optional(),
@@ -642,6 +661,8 @@ export type ClubInfoResponse = z.infer<typeof ClubInfoResponseSchema>;
 
 export type ClubPlayer = z.infer<typeof ClubPlayerSchema>;
 export type ClubPlayersResponse = z.infer<typeof ClubPlayersResponseSchema>;
+export type AndroRankingEntry = z.infer<typeof AndroRankingEntrySchema>;
+export type AndroRankingChunk = z.infer<typeof AndroRankingChunkSchema>;
 
 export type PlayerTtrResponse = z.infer<typeof PlayerTtrResponseSchema>;
 export type PlayerTtrHistoryResponse = z.infer<typeof PlayerTtrHistoryResponseSchema>;
