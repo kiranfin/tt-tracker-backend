@@ -5,6 +5,7 @@ import {
     DATA_POLICIES,
     EMPTY_RESULT_FRESH_MS,
     getFreshMs,
+    LIVE_SERVER_FRESH_MS,
     MEETING_COMPLETED_FRESH_MS,
     type DataKind
 } from "../src/policies.js";
@@ -213,6 +214,33 @@ describe("freshness by schedule", () => {
             getFreshMs("LEAGUE_SCHEDULE", { data: { meetings: [] } }, { now }),
             EMPTY_RESULT_FRESH_MS
         );
+    });
+});
+
+describe("server fresh", () => {
+    const serverFresh = DATA_POLICIES.MEETING.serverFresh;
+
+    it("holds a live meeting for 3 minutes when the server pays", () => {
+        assert.equal(LIVE_SERVER_FRESH_MS, 3 * MINUTE);
+        assert.equal(serverFresh?.({ data: { live: true } }, Date.now()), LIVE_SERVER_FRESH_MS);
+    });
+
+    it("does not extend meetings that are not live", () => {
+        assert.equal(serverFresh?.({ data: { live: false } }, Date.now()), undefined);
+        assert.equal(serverFresh?.({ data: { is_completed: true } }, Date.now()), undefined);
+        assert.equal(serverFresh?.({ data: null }, Date.now()), undefined);
+    });
+
+    it("leaves the normal freshness (relay) at one minute", () => {
+        assert.equal(getFreshMs("MEETING", { data: { live: true } }), MINUTE);
+    });
+
+    it("is only set for meetings", () => {
+        const kinds = Object.entries(DATA_POLICIES)
+            .filter(([, policy]) => (policy as { serverFresh?: unknown }).serverFresh !== undefined)
+            .map(([kind]) => kind);
+
+        assert.deepEqual(kinds, ["MEETING"]);
     });
 });
 

@@ -88,7 +88,13 @@ export const config = {
     // der Rest bleibt für Cache Misses, auf die ein Nutzer wartet. 0 schaltet das Budget ab.
     budget: {
         per30Min: Math.floor(readNumber("MYTT_BUDGET_PER_30MIN", 90)),
-        backgroundShare: Math.min(1, readNumber("MYTT_BACKGROUND_SHARE", 0.6))
+        backgroundShare: Math.min(1, readNumber("MYTT_BACKGROUND_SHARE", 0.6)),
+        // Pro Datenart gekappt, damit eine Art das Budget nie allein leert. Laufende Spielberichte (viele
+        // Zuschauer, mehrere Spiele) dürfen höchstens 30 von 90 verbrauchen, für alles andere bleiben 60.
+        // 0 hebt die Kappung auf.
+        kindLimits: {
+            MEETING: Math.floor(readNumber("MYTT_BUDGET_MEETING_PER_30MIN", 30))
+        } as Record<string, number>
     },
 
     // myTischtennis meldet sein Kontingent im `ratelimit` Header (aktuell 360 pro 30 Minuten).

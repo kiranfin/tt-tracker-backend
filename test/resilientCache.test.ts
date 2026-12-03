@@ -339,4 +339,64 @@ describe("ResilientCache", () => {
         assert.deepEqual(reported, []);
         assert.equal(cache.status().refreshFailures, 0);
     });
+
+    describe("minFreshMs", () => {
+        it("keeps an expired entry fresh while it is younger than minFreshMs", async () => {
+            const { cache, clock } = createCache();
+            let loads = 0;
+            const load = async () => ++loads;
+
+            await cache.readThrough({ key: "k", ttlMs: 1000, load });
+
+            clock.now += 5000;
+
+            const held = await cache.readThrough({ key: "k", ttlMs: 1000, load, minFreshMs: 10_000 });
+
+            assert.equal(held.source, "cache");
+            assert.equal(held.value, 1);
+            assert.equal(loads, 1);
+
+            // Ohne minFreshMs bleibt es beim Ablauf der TTL.
+            const plain = await cache.readThrough({ key: "k", ttlMs: 1000, load });
+
+            assert.equal(plain.source, "upstream");
+            assert.equal(loads, 2);
+        });
+
+        it("reloads once the entry is older than minFreshMs", async () => {
+            const { cache, clock } = createCache();
+            let loads = 0;
+            const load = async () => ++loads;
+
+            await cache.readThrough({ key: "k", ttlMs: 1000, load });
+
+            clock.now += 10_001;
+
+            const result = await cache.readThrough({ key: "k", ttlMs: 1000, load, minFreshMs: 10_000 });
+
+            assert.equal(result.source, "upstream");
+            assert.equal(loads, 2);
+        });
+
+        it("lets maxAgeMs win over minFreshMs", async () => {
+            const { cache, clock } = createCache();
+            let loads = 0;
+            const load = async () => ++loads;
+
+            await cache.readThrough({ key: "k", ttlMs: 1000, load });
+
+            clock.now += 5000;
+
+            const result = await cache.readThrough({
+                key: "k",
+                ttlMs: 1000,
+                load,
+                minFreshMs: 10_000,
+                maxAgeMs: 2000
+            });
+
+            assert.equal(result.source, "upstream");
+            assert.equal(loads, 2);
+        });
+    });
 });

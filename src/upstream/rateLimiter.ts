@@ -3,6 +3,7 @@ import { CircuitBreaker, type UpstreamResult } from "./circuitBreaker.js";
 import { LocalRateLimitError } from "./errors.js";
 import { RequestWindow } from "./requestWindow.js";
 import { writeJsonLog } from "../fileLogger.js";
+import { getDataKind } from "./dataKind.js";
 import type { UpstreamPriority } from "./priority.js";
 import { Throttle, type PaceChange, type Release } from "./throttle.js";
 
@@ -51,7 +52,8 @@ const challengeBreaker = new CircuitBreaker({
 });
 
 const requestWindow = new RequestWindow(config.budget.per30Min, {
-    backgroundShare: config.budget.backgroundShare
+    backgroundShare: config.budget.backgroundShare,
+    kindLimits: config.budget.kindLimits
 });
 
 const throttle = new Throttle(config.throttle);
@@ -153,7 +155,9 @@ export async function acquireUpstreamSlot(options: {
             return () => {};
         }
 
-        requestWindow.assertAvailable(options.priority);
+        const kind = getDataKind();
+
+        requestWindow.assertAvailable(options.priority, kind);
 
         const release = await throttle.acquire(options.priority);
 
@@ -166,7 +170,7 @@ export async function acquireUpstreamSlot(options: {
             throw error;
         }
 
-        requestWindow.record(options.priority);
+        requestWindow.record(options.priority, kind);
 
         return release;
     } catch (error) {

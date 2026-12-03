@@ -260,7 +260,9 @@ export function handleApiError(error: unknown, reply: FastifyReply) {
         const message =
             error.reason === "breaker_open"
                 ? "myTischtennis ist gerade rate-limited. Bitte später erneut versuchen."
-                : retryAfterMinutes <= 1
+                : error.reason === "kind_budget_exhausted"
+                  ? "Live Stände sind gerade gedrosselt. Bitte in Kürze erneut versuchen."
+                  : retryAfterMinutes <= 1
                     ? "Das eigene Backend hat das gesetzte Anfrage-Limit erreicht. Bitte in etwa 1 Minute erneut versuchen."
                     : `Das eigene Backend hat das gesetzte Anfrage-Limit erreicht. Bitte in etwa ${retryAfterMinutes} Minuten erneut versuchen.`;
 
@@ -270,7 +272,9 @@ export function handleApiError(error: unknown, reply: FastifyReply) {
                 message,
                 retryAfterSeconds,
                 retryAfterMinutes,
-                retryAt
+                retryAt,
+                // Die App pausiert bei einer gekappten Datenart nur diese, nicht alle Abrufe.
+                reason: error.reason
             }
         });
     }

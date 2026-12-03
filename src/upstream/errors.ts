@@ -68,9 +68,11 @@ export class UpstreamDisabledError extends Error {
 
 // breaker_open: myTischtennis hat gebremst (429 oder Kontingent fast leer).
 // upstream_unavailable: myTischtennis hing oder lieferte 5xx, der Breaker schont es kurz.
+// kind_budget_exhausted: die Datenart (z.B. laufende Spielberichte) hat ihren Anteil am Budget verbraucht.
 // upstream_challenge: myTischtennis verlangt eine Verifizierung, bis zur nächsten Probe wird nichts gesendet.
 export type LocalRateLimitReason =
     | "budget_exhausted"
+    | "kind_budget_exhausted"
     | "queue_full"
     | "breaker_open"
     | "upstream_unavailable"

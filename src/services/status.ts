@@ -14,6 +14,9 @@ type KindStatus = {
     // Wann der nächste frische Eintrag abläuft, also frühestens neu geladen wird.
     nextRefreshAt: string | null;
     requestsLast30Min: { interactive: number; background: number };
+    // Nur bei gekappten Datenarten: wie viel vom Anteil am Budget (Limit) der Server im Fenster verbraucht hat.
+    serverLimit?: number;
+    serverUsed?: number;
 };
 
 /**
@@ -66,6 +69,15 @@ export function getDataStatus(now = Date.now()) {
 
     const rateLimit = getRateLimitStatus();
 
+    for (const [kind, limit] of Object.entries(rateLimit.byKind)) {
+        const status = kinds[kind];
+
+        if (status) {
+            status.serverLimit = limit.limit;
+            status.serverUsed = limit.used;
+        }
+    }
+
     return {
         // Verbrauchtes Budget im rollenden Fenster, Hintergrund und Nutzer getrennt.
         budget: {
@@ -75,7 +87,8 @@ export function getDataStatus(now = Date.now()) {
             usedBackground: rateLimit.usedBackground,
             backgroundMax: rateLimit.backgroundMax,
             remaining: rateLimit.remaining,
-            resetAt: rateLimit.resetAt
+            resetAt: rateLimit.resetAt,
+            byKind: rateLimit.byKind
         },
         kinds,
         other: usage.other ?? { interactive: 0, background: 0 }

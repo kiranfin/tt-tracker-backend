@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { config } from "../config.js";
+import { getRequestContext } from "../requestContext.js";
 import type { RelayRequest } from "../relayTypes.js";
 import { RelayThrottledError } from "../upstream/errors.js";
 import { allowRelayUpload, getRelayStatus, storeRelayResponses } from "../upstream/relay.js";
@@ -48,4 +49,9 @@ export function attachRelayRequests(payload: unknown, misses: RelayRequest[]): u
     }
 
     return { ...(payload as Record<string, unknown>), relay: { requests: misses } };
+}
+
+/** Fehlen für diesen Request noch Antworten vom Handy? Dann ist die Antwort unvollständig (kein 304, kein Cache). */
+export function hasOpenRelayRequests(): boolean {
+    return (getRequestContext()?.relay?.misses.length ?? 0) > 0;
 }

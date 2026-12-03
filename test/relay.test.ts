@@ -7,6 +7,7 @@ import { requestContext, type RequestContext } from "../src/requestContext.js";
 import type { RelayContext, RelayResponse } from "../src/relayTypes.js";
 import { fetchWithFallback } from "../src/sources/fetchWithFallback.js";
 import { getClubLogos } from "../src/services/club.js";
+import { getMeeting } from "../src/services/meeting.js";
 import { whenBackgroundIdle } from "../src/services/jobs.js";
 import { getTeamPlayerList } from "../src/services/team.js";
 import { readByPolicy } from "../src/services/read.js";
@@ -529,5 +530,52 @@ describe("max age through readByPolicy", () => {
 
         assert.equal(result.meta.source, "cache");
         assert.equal(relay.misses.length, 0);
+    });
+});
+
+describe("live meeting freshness by payer", () => {
+    // Ein Live Spiel, dessen TTL (1 Minute) schon abgelaufen ist, das aber erst Millisekunden alt ist.
+    async function putExpiredLive(meetingId: string) {
+        putCached(
+            cacheKeys.meetingLive(meetingId),
+            { data: { live: true, team_home: "A", team_guest: "B", match: [] } },
+            1
+        );
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+
+    it("does not fetch an expired live meeting without a relay while it is younger than 3 minutes", async () => {
+        await putExpiredLive("live-no-relay");
+
+        const result = await getMeeting("live-no-relay");
+
+        assert.equal(result.meta.source, "cache");
+        assert.equal(result.meta.cacheTtlMs, 3 * 60_000);
+        assert.equal(realFetchCalls, 0);
+    });
+
+    it("keeps the one minute freshness with a relay and reports the miss instead of fetching", async () => {
+        await putExpiredLive("live-with-relay");
+
+        const relay = relayState();
+        const result = await requestContext.run(context(relay), () => getMeeting("live-with-relay"));
+
+        assert.equal(result.meta.source, "stale");
+        assert.equal(result.meta.cacheTtlMs, 60_000);
+        assert.equal(relay.misses.length, 1);
+        assert.equal(realFetchCalls, 0);
+    });
+
+    it("still fetches an expired meeting that is not live", async () => {
+        putCached(
+            cacheKeys.meetingLive("not-live"),
+            { data: { live: false, team_home: "A", team_guest: "B", match: [] } },
+            1
+        );
+        await new Promise((resolve) => setTimeout(resolve, 5));
+
+        await getMeeting("not-live");
+
+        assert.equal(realFetchCalls, 1);
     });
 });

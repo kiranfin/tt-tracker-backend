@@ -1,5 +1,6 @@
 import "dotenv/config";
 import Fastify from "fastify";
+import compress from "@fastify/compress";
 import cors from "@fastify/cors";
 
 import { searchRoutes } from "./routes/searchRoutes.js";
@@ -43,6 +44,14 @@ const app = Fastify({
 
 await app.register(cors, {
     origin: true
+});
+
+// Spielberichte sind rund 25 KB. Nur gzip und deflate: OkHttp (React Native) entpackt gzip von selbst, bei Brotli
+// ist das nicht sicher.
+await app.register(compress, {
+    global: true,
+    threshold: 1024,
+    encodings: ["gzip", "deflate"]
 });
 
 app.get("/health", async () => {

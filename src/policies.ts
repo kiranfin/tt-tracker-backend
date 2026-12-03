@@ -36,6 +36,12 @@ export const EMPTY_RESULT_FRESH_MS = 2 * MINUTE;
 /** Abgeschlossene Spielberichte ändern sich nicht mehr, sie liegen zusätzlich dauerhaft im Store. */
 export const MEETING_COMPLETED_FRESH_MS = 7 * DAY;
 
+/**
+ * Zahlt der Server den Abruf selbst (kein Device Relay), darf ein laufendes Spiel so lange stehen bleiben. Mit Relay
+ * zahlt das Handy, dort gilt weiter die Minute aus der Policy.
+ */
+export const LIVE_SERVER_FRESH_MS = 3 * MINUTE;
+
 /** Nie kürzer als das, auch wenn der nächste Termin gleich endet. */
 const MIN_SCHEDULE_FRESH_MS = 5 * MINUTE;
 
@@ -83,6 +89,9 @@ export type Policy<T> = {
     priority: Priority;
     // May be refetched early when a relay request asks for a maximum age (x-tt-max-age).
     refreshable?: boolean;
+    // Mindestens so lange (ab Abruf) gilt ein Eintrag als frisch, wenn der Server den Abruf selbst bezahlt, also
+    // ohne Device Relay. Bekommt den aktuellen (auch abgelaufenen) Wert, undefined heißt: keine Verlängerung.
+    serverFresh?: (value: T, now: number) => number | undefined;
 };
 
 function policy<T>(
@@ -206,7 +215,10 @@ export const DATA_POLICIES = {
     }),
 
     // Spielberichte: live, geplant und abgeschlossen haben verschiedene Laufzeiten.
-    MEETING: policy<MeetingLiveResponse>(meetingFreshMs, { swr: false }),
+    MEETING: policy<MeetingLiveResponse>(meetingFreshMs, {
+        swr: false,
+        serverFresh: (value) => (value.data?.live === true ? LIVE_SERVER_FRESH_MS : undefined)
+    }),
 
     // Veranstaltungen
     EVENTS_LIST: policy<unknown>(30 * MINUTE),
