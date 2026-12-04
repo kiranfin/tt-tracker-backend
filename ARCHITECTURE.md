@@ -18,7 +18,7 @@ src/
                 build the cache key, read through the cache with a policy, build the meta
   policies.ts   one table: DataKind -> freshness, stale limit, empty handling, priority
   cacheKeys.ts  every cache key builder
-  cache/        ResilientCache (in-flight dedupe, stale fallback), persistence to data/cache.json
+  cache/        ResilientCache (in-flight dedupe, stale fallback), persistence to Postgres (cache_entries)
   mytt/         source layer: fetch, parse, validate with zod. No cache, no session handling
   sources/      fallback helpers (fetchWithFallback, html/ page parsing), plausibility checks
   upstream/     the only way to myTT: queue, rate window, circuit breakers, challenge detection
@@ -175,7 +175,7 @@ Everything that reaches myTT goes through `upstream/fetch.ts`:
 - `/debug/status` shows breaker state, queue, budget, cache, db (status, latency, migration, row counts), background jobs and the challenge state. Under `data` it breaks the cache and the budget down per data kind: entries, fresh and stale count, age, the next refresh and how many upstream requests the kind caused in the last 30 minutes (interactive and background). `services/read.ts` tags every load with its kind (`upstream/dataKind.ts`) for that
 - `/debug/status` shows `serverLimit` and `serverUsed` per capped kind (`data.kinds.MEETING`) and `budget.byKind`
 - `/debug/status` also shows `relay` (served, misses, accepted, rejected and duplicate uploads, inbox entries, tickets)
-- the request log (`logs/requests.jsonl`) rotates at 20 MB, three old files are kept
+- the request log is one JSON line per event on stdout (`src/logger.ts`), Docker rotates it
 
 ## Device relay
 

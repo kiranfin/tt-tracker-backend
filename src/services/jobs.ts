@@ -1,4 +1,4 @@
-import { writeJsonLog } from "../fileLogger.js";
+import { writeJsonLog } from "../logger.js";
 import { purgeResetTokens } from "../passwordResetStore.js";
 import { purgeUnsharedSnapshots } from "../store/snapshotStore.js";
 import { purgeOldMeetings } from "../store/meetingStore.js";

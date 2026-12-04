@@ -18,13 +18,13 @@ import { getMailStatus, verifyMailTransport } from "./mailer.js";
 import { getBackgroundJobStatus, startMaintenanceSchedule, stopMaintenanceSchedule } from "./services/jobs.js";
 import { getDataStatus } from "./services/status.js";
 import { getChallengeStatus, getRateLimitStatus } from "./upstream/rateLimiter.js";
-import { flushCacheToDisk, getCacheStatus, initCachePersistence } from "./cache/index.js";
+import { flushCache, getCacheStatus, initCachePersistence } from "./cache/index.js";
 import { getUpstreamUsage } from "./upstream/tracker.js";
 import { requestContext, type RequestContext } from "./requestContext.js";
 import { config } from "./config.js";
 import { relayRoutes } from "./routes/relayRoutes.js";
 import { attachRelayRequests, buildRelayUploader, getRelayStatus } from "./services/relay.js";
-import { writeJsonLog } from "./fileLogger.js";
+import { writeJsonLog } from "./logger.js";
 import { myttSessionRoutes } from "./routes/myttSessionRoutes.js";
 import { authRoutes } from "./routes/authRoutes.js";
 import { passwordResetRoutes } from "./routes/passwordResetRoutes.js";
@@ -282,7 +282,7 @@ try {
 
             void app
                 .close()
-                .then(() => flushCacheToDisk())
+                .then(() => flushCache())
                 .then(() => closeDb())
                 .catch((error) => console.error("Fehler beim Beenden", error))
                 .finally(() => process.exit(0));

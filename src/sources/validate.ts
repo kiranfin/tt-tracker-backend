@@ -1,4 +1,4 @@
-import { writeJsonLog } from "../fileLogger.js";
+import { writeJsonLog } from "../logger.js";
 import type {
     ClubScheduleResponse,
     LeagueScheduleResponse,

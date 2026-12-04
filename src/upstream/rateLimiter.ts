@@ -2,7 +2,7 @@ import { config } from "../config.js";
 import { CircuitBreaker, type UpstreamResult } from "./circuitBreaker.js";
 import { LocalRateLimitError } from "./errors.js";
 import { RequestWindow } from "./requestWindow.js";
-import { writeJsonLog } from "../fileLogger.js";
+import { writeJsonLog } from "../logger.js";
 import { getDataKind } from "./dataKind.js";
 import type { UpstreamPriority } from "./priority.js";
 import { Throttle, type PaceChange, type Release } from "./throttle.js";

@@ -1,8 +1,7 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { config } from "../config.js";
-import { writeJsonLog } from "../fileLogger.js";
+import { getDb } from "../db/client.js";
+import { writeJsonLog } from "../logger.js";
 import { MailNotConfiguredError, sendAlertEmail } from "../mailer.js";
 import { getJsonFromMytt } from "../mytt/request.js";
 import { runInBackground } from "../upstream/priority.js";
@@ -24,8 +23,9 @@ export type ProbeResult = {
     status: ProbeStatus;
     reasons: string[];
     durationMs: number;
-    // Gespeicherte Seite, als Fixture für den Fix.
-    snapshotFile?: string;
+    // Gespeicherte Seite (Tabelle canary_snapshots), als Fixture für den Fix.
+    // Abrufbar mit GET /api/admin/canary/snapshots/:id.
+    snapshotId?: string;
 };
 
 export type CanaryReport = {
@@ -40,6 +40,7 @@ export type CanaryDeps = {
     probes: CanaryProbe[];
     fetchApi: (probe: CanaryProbe) => Promise<unknown>;
     fetchHtml: (probe: CanaryProbe) => Promise<string>;
+    // Gibt die ID der gespeicherten Seite zurück.
     saveSnapshot: (probe: CanaryProbe, html: string) => Promise<string | undefined>;
     sendAlert: (subject: string, text: string) => Promise<void>;
     now: () => Date;
@@ -197,7 +198,9 @@ function buildAlertText(report: CanaryReport) {
         ...problems.flatMap((probe) => [
             `${probe.name}: ${probe.status}`,
             ...probe.reasons.map((reason) => `  - ${reason}`),
-            ...(probe.snapshotFile ? [`  Seite gespeichert: ${probe.snapshotFile}`] : []),
+            ...(probe.snapshotId
+                ? [`  Seite gespeichert: Snapshot ${probe.snapshotId} (GET /api/admin/canary/snapshots/${probe.snapshotId} mit x-api-key)`]
+                : []),
             ""
         ]),
         `Lauf: ${report.startedAt}`
@@ -220,14 +223,14 @@ export function createCanary(deps: CanaryDeps) {
 
             if (result.status !== "ok") {
                 if (html) {
-                    result.snapshotFile = await deps.saveSnapshot(probe, html).catch(() => undefined);
+                    result.snapshotId = await deps.saveSnapshot(probe, html).catch(() => undefined);
                 }
 
                 void writeJsonLog("canary_problem", {
                     probe: result.name,
                     status: result.status,
                     reasons: result.reasons,
-                    snapshotFile: result.snapshotFile
+                    snapshotId: result.snapshotId
                 });
             }
 
@@ -291,7 +294,46 @@ export function createCanary(deps: CanaryDeps) {
     };
 }
 
-const SNAPSHOT_DIR = resolve("data/canary");
+// So viele Seiten bleiben in der Datenbank, die älteren werden beim Speichern gelöscht.
+export const KEEP_CANARY_SNAPSHOTS = 30;
+
+/** Speichert die Seite und gibt die ID zurück. Behält nur die letzten KEEP_CANARY_SNAPSHOTS. */
+export async function saveCanarySnapshot(probeName: string, html: string): Promise<string> {
+    return getDb()
+        .transaction()
+        .execute(async (trx) => {
+            const row = await trx
+                .insertInto("canary_snapshots")
+                // NUL Zeichen kann Postgres in text Spalten nicht speichern.
+                .values({ probe: probeName, html: html.replaceAll("\u0000", "") })
+                .returning("id")
+                .executeTakeFirstOrThrow();
+
+            await trx
+                .deleteFrom("canary_snapshots")
+                .where("id", "not in", (eb) =>
+                    eb.selectFrom("canary_snapshots").select("id").orderBy("id", "desc").limit(KEEP_CANARY_SNAPSHOTS)
+                )
+                .execute();
+
+            return String(row.id);
+        });
+}
+
+/** Die gespeicherte Seite zu einer ID, null wenn es sie nicht (mehr) gibt. */
+export async function getCanarySnapshot(id: string) {
+    if (!/^\d{1,18}$/.test(id)) {
+        return null;
+    }
+
+    const row = await getDb()
+        .selectFrom("canary_snapshots")
+        .select(["id", "probe", "created_at", "html"])
+        .where("id", "=", id)
+        .executeTakeFirst();
+
+    return row ? { id: String(row.id), probe: row.probe, createdAt: row.created_at.toISOString(), html: row.html } : null;
+}
 
 const defaultDeps: CanaryDeps = {
     probes: CANARY_PROBES,
@@ -310,15 +352,7 @@ const defaultDeps: CanaryDeps = {
 
         return fetchHtmlPage({ path: probe.path, searchParams });
     },
-    saveSnapshot: async (probe, html) => {
-        await mkdir(SNAPSHOT_DIR, { recursive: true });
-
-        const file = resolve(SNAPSHOT_DIR, `${probe.name}-${new Date().toISOString().slice(0, 10)}.html`);
-
-        await writeFile(file, html, "utf8");
-
-        return file;
-    },
+    saveSnapshot: (probe, html) => saveCanarySnapshot(probe.name, html),
     sendAlert: sendAlertEmail,
     now: () => new Date()
 };

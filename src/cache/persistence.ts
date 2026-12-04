@@ -1,60 +1,58 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { getDb } from "../db/client.js";
 import type { ResilientCache } from "./resilientCache.js";
 import type { CacheEntry } from "./types.js";
 
-type PersistedCache = {
-    version: 1;
-    savedAt: string;
-    entries: Array<[string, CacheEntry]>;
-};
+const BATCH_SIZE = 500;
 
-export async function saveCacheToFile(cache: ResilientCache, file: string): Promise<void> {
+// jsonb nimmt kein NUL Zeichen an, in Seiten Texten kann eines stecken.
+function toJson(entry: CacheEntry) {
+    return JSON.stringify(entry).replaceAll("\\u0000", "");
+}
+
+/**
+ * Sichert den Cache in die Tabelle cache_entries: alte Zeilen löschen und alle Einträge neu schreiben, in einer
+ * Transaktion (bei einem Fehler bleibt der alte Stand). Nur wenn sich etwas geändert hat.
+ *
+ * Den Änderungszähler merken wir vor dem Lesen der Einträge. Ändert sich der Cache während des Schreibens,
+ * bleibt er "ungesichert" und der nächste Lauf sichert ihn erneut.
+ */
+export async function saveCacheToDb(cache: ResilientCache): Promise<void> {
     if (!cache.hasUnsavedChanges) {
         return;
     }
 
-    const payload: PersistedCache = {
-        version: 1,
-        savedAt: new Date().toISOString(),
-        entries: cache.snapshot()
-    };
+    const changeCount = cache.changeCount;
+    const entries = cache.snapshot();
 
-    await mkdir(dirname(file), { recursive: true });
+    await getDb()
+        .transaction()
+        .execute(async (trx) => {
+            await trx.deleteFrom("cache_entries").execute();
 
-    // Erst in eine Temp Datei schreiben, damit ein Abbruch die alte Datei nicht zerstört.
-    const tempFile = `${file}.tmp`;
-    await writeFile(tempFile, JSON.stringify(payload), "utf8");
-    await rename(tempFile, file);
+            for (let index = 0; index < entries.length; index += BATCH_SIZE) {
+                await trx
+                    .insertInto("cache_entries")
+                    .values(
+                        entries.slice(index, index + BATCH_SIZE).map(([key, entry]) => ({
+                            key,
+                            entry: toJson(entry)
+                        }))
+                    )
+                    .execute();
+            }
+        });
 
-    cache.markSaved();
+    cache.markSaved(changeCount);
 }
 
-export async function loadCacheFromFile(cache: ResilientCache, file: string): Promise<void> {
-    let raw: string;
+function isCacheEntry(entry: unknown): entry is CacheEntry {
+    const candidate = entry as Partial<CacheEntry> | null;
 
-    try {
-        raw = await readFile(file, "utf8");
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-            return;
-        }
+    return typeof candidate?.fetchedAt === "number" && typeof candidate.expiresAt === "number";
+}
 
-        throw error;
-    }
+export async function loadCacheFromDb(cache: ResilientCache): Promise<void> {
+    const rows = await getDb().selectFrom("cache_entries").select(["key", "entry"]).execute();
 
-    const parsed = JSON.parse(raw) as Partial<PersistedCache>;
-
-    if (parsed.version !== 1 || !Array.isArray(parsed.entries)) {
-        return;
-    }
-
-    cache.restore(
-        parsed.entries.filter(
-            ([key, entry]) =>
-                typeof key === "string" &&
-                typeof entry?.fetchedAt === "number" &&
-                typeof entry.expiresAt === "number"
-        )
-    );
+    cache.restore(rows.filter((row) => isCacheEntry(row.entry)).map((row) => [row.key, row.entry as CacheEntry]));
 }

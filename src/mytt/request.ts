@@ -1,5 +1,5 @@
 import { config } from "../config.js";
-import { writeJsonLog } from "../fileLogger.js";
+import { writeJsonLog } from "../logger.js";
 import { getRequestContext } from "../requestContext.js";
 import { fetchWithFallback } from "../sources/fetchWithFallback.js";
 import { getRouteDataFromPage } from "../sources/html/pageRoute.js";

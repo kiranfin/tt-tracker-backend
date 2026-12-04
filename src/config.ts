@@ -1,5 +1,3 @@
-import { resolve } from "node:path";
-
 function readNumber(key: string, fallback: number, min = 0): number {
     const raw = process.env[key];
 
@@ -171,7 +169,6 @@ export const config = {
         failedLoadRetryMs: readNumber("CACHE_FAILED_LOAD_RETRY_MS", 30 * SECOND_MS),
         persist: {
             enabled: readBoolean("CACHE_PERSIST_ENABLED", true),
-            file: resolve(process.env.CACHE_PERSIST_FILE ?? "data/cache.json"),
             intervalMs: 5 * MINUTE_MS
         }
     }

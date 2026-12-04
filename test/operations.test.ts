@@ -1,59 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { putCached } from "../src/cache/index.js";
 import { cacheKeys, kindOfKey } from "../src/cacheKeys.js";
-import { rotateLogFiles } from "../src/fileLogger.js";
 import { DATA_POLICIES } from "../src/policies.js";
 import { getDataStatus } from "../src/services/status.js";
 import { runWithDataKind } from "../src/upstream/dataKind.js";
 import { trackUpstreamRequest } from "../src/upstream/tracker.js";
-
-describe("log rotation", () => {
-    let dir: string;
-
-    before(async () => {
-        dir = await mkdtemp(join(tmpdir(), "tttracker-log-"));
-    });
-
-    after(async () => {
-        await rm(dir, { recursive: true, force: true });
-    });
-
-    it("passes the files on and drops the oldest", async () => {
-        const file = join(dir, "requests.jsonl");
-
-        await writeFile(file, "current");
-        await writeFile(`${file}.1`, "one");
-        await writeFile(`${file}.2`, "two");
-        await writeFile(`${file}.3`, "three");
-
-        await rotateLogFiles(file, 3);
-
-        assert.equal(await readFile(`${file}.1`, "utf8"), "current");
-        assert.equal(await readFile(`${file}.2`, "utf8"), "one");
-        assert.equal(await readFile(`${file}.3`, "utf8"), "two");
-
-        const files = (await readdir(dir)).sort();
-
-        assert.deepEqual(files, ["requests.jsonl.1", "requests.jsonl.2", "requests.jsonl.3"]);
-    });
-
-    it("works when there are no older files yet", async () => {
-        const file = join(dir, "fresh.jsonl");
-
-        await writeFile(file, "only");
-        await rotateLogFiles(file, 3);
-
-        assert.equal(await readFile(`${file}.1`, "utf8"), "only");
-    });
-
-    it("does not fail when the log file does not exist", async () => {
-        await assert.doesNotReject(rotateLogFiles(join(dir, "missing.jsonl"), 3));
-    });
-});
 
 describe("cache key kinds", () => {
     it("maps every key builder to a data kind with a policy", () => {

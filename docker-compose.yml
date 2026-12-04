@@ -76,12 +76,7 @@ services:
       # Only reachable from the host itself (reverse proxy). The host port follows PORT from .env,
       # so the reverse proxy config does not need to change.
       - "127.0.0.1:${PORT:-4001}:4001"
-    volumes:
-      # Bis zum Umzug der letzten Dateien (Phase D) noch nötig: cache.json (Konten und Reset Token liegen in Postgres).
-      # The container runs as user "node" (uid 1000). If ./data belongs to someone else, registration and password
-      # reset fail with a server error: run `sudo chown -R 1000:1000 data logs` on the host once.
-      - ./data:/app/data
-      - ./logs:/app/logs
+    # Keine Volumes: Alles Dauerhafte liegt in Postgres, geloggt wird nach stdout (`docker compose logs`).
     networks:
       - default
       - db_net

@@ -38,7 +38,7 @@ function setup(params: {
         fetchHtml: params.html,
         saveSnapshot: async (p) => {
             snapshots.push(p.name);
-            return `data/canary/${p.name}.html`;
+            return `${snapshots.length}`;
         },
         sendAlert:
             params.sendAlert ??
