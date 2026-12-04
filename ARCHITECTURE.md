@@ -36,6 +36,21 @@ A route that needs something from myTT asks a service. If a service needs a valu
 source function (for example the resolved Andro club number), it passes a small store into the `mytt/`
 function (`ResolvedAndroClubNrStore`), the source layer itself never sees the cache.
 
+## Persistence
+
+The backend keeps no state of its own: no volume, a read only file system, no `fs` or SQLite import in `src/` (`test/architecture.test.ts` enforces that, the only exception is the one-time `db/importLegacy.ts`). Everything durable is in Postgres, the log goes to stdout.
+
+- **Access:** Kysely on `pg`. `db/client.ts` builds the pool (max 10, `statement_timeout` 5 s) and puts every table in the schema `ttr`. Values always travel as parameters.
+- **Schema:** TypeScript migrations in `db/migrations/`, registered in `db/migrations/index.ts` (no file system lookup). The compose service `migrate` applies them with the owner role before the backend starts. To change the schema, add `000N_name.ts`, register it and extend `db/schema.ts`. Never edit a migration that ran on a server.
+- **Roles:** `postgres` only for the init script, `ttr_owner` owns the schema (migrate, backup), `ttr_app` has SELECT, INSERT, UPDATE and DELETE and cannot create anything. The backend runs as `ttr_app`.
+- **Tables:** `users`, `password_resets`, `mytt_grants`, `mytt_snapshots` (all with foreign keys to `users` and `ON DELETE CASCADE`, so deleting an account is one `DELETE`), `meetings`, `opponent_ratings`, `cache_entries`, `canary_snapshots` (last 30 pages).
+- **Times:** `timestamptz` in the database. The store layer converts, so grants keep ISO strings and snapshots, meetings and ratings keep epoch milliseconds outwards. IDs are `text`.
+- **Errors:** `db/errors.ts` maps connection errors to `StoreUnavailableError` (503 `STORE_UNAVAILABLE`, for accounts `ACCOUNT_STORE_UNAVAILABLE`) and unique violations to `UsernameAlreadyExistsError` / `EmailAlreadyExistsError`. With the database down, public routes still answer from the cache.
+- **Cache:** the map in memory stays the main copy, so the cache API is synchronous. `cache/persistence.ts` replaces the table content every 5 minutes and on shutdown, only when something changed. A change counter makes sure a write that overlaps with new entries is not marked as saved.
+- **Daily job:** `services/jobs.ts` removes old meetings and ratings, snapshots without a living grant and used or expired reset tokens.
+- **Rate limit for password resets** stays in memory on purpose.
+- **Tests** run on PGlite (Postgres in memory, `test/db.ts`), no Docker needed.
+
 ## Data policies
 
 `src/policies.ts` is the only place where TTLs live. Each `DataKind` has a `Policy`:

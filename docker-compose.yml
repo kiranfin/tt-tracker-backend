@@ -77,11 +77,82 @@ services:
       # so the reverse proxy config does not need to change.
       - "127.0.0.1:${PORT:-4001}:4001"
     # Keine Volumes: Alles Dauerhafte liegt in Postgres, geloggt wird nach stdout (`docker compose logs`).
+    # Deshalb kann das Dateisystem schreibgeschützt sein.
+    read_only: true
+    tmpfs:
+      - /tmp
+    user: node
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     networks:
       - default
       - db_net
     # Give the server time to flush the cache and close the connections on `docker compose down`.
     stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Einmaliger Import der Dateien der Altversion (siehe README). Startet nur mit --profile import.
+  # Vorher `docker compose down`, damit store.db sauber geschlossen ist.
+  import:
+    build: .
+    image: tt-tracker-backend:latest
+    container_name: tt-tracker-import
+    profiles: ["import"]
+    restart: "no"
+    # entrypoint statt command: Argumente wie --dry-run werden angehängt, ersetzen den Aufruf aber nicht.
+    entrypoint: ["node", "dist/db/importLegacy.js", "/legacy"]
+    environment:
+      DATABASE_URL: postgres://ttr_app:${DB_APP_PASSWORD:?DB_APP_PASSWORD fehlt}@db:5432/ttr
+    volumes:
+      - ./data:/legacy:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp
+    user: node
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - db_net
+
+  # Täglicher pg_dump ins Named Volume pgbackups (docker/backup/run.sh).
+  backup:
+    image: postgres:17-alpine
+    container_name: tt-tracker-backup
+    restart: unless-stopped
+    command: ["sh", "/backup/run.sh"]
+    environment:
+      PGHOST: db
+      PGDATABASE: ttr
+      PGUSER: ttr_owner
+      PGPASSWORD: ${DB_OWNER_PASSWORD:?DB_OWNER_PASSWORD fehlt}
+    volumes:
+      - pgbackups:/backups
+      - ./docker/backup:/backup:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    # Läuft als root im Container, damit es in das Named Volume schreiben kann, hat aber keine Capabilities.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - db_net
     logging:
       driver: json-file
       options:
@@ -95,3 +166,4 @@ networks:
 
 volumes:
   pgdata:
+  pgbackups:

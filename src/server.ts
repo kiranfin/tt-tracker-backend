@@ -243,6 +243,13 @@ try {
 
     app.log.info(`Server läuft auf http://${host}:${port}`);
 
+    // Der Header x-tt-user-id ist ein Fake Login ohne Passwort. In Produktion darf er nie an sein.
+    if (process.env.NODE_ENV === "production" && process.env.TTTRACKER_DEV_USER_HEADER_ENABLED === "true") {
+        app.log.warn(
+            "TTTRACKER_DEV_USER_HEADER_ENABLED=true in production: anyone can act as any user with the x-tt-user-id header. Set it to false."
+        );
+    }
+
     startCanarySchedule();
     startMaintenanceSchedule();
 
