@@ -106,6 +106,8 @@ export async function readByPolicy<T>(params: {
             swr: relay ? false : policy.swr,
             maxAgeMs,
             minFreshMs,
+            // Ein Fehlschlag der Server IP (Sperre, Breaker, Budget) betrifft das Handy nicht.
+            ignoreRetryAt: relay !== undefined,
             load: isBackground ? () => runInBackground(load) : load,
             refreshLoad: () => runInBackground(kindLoad)
         });
