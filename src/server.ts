@@ -31,6 +31,7 @@ import { authRoutes } from "./routes/authRoutes.js";
 import { passwordResetRoutes } from "./routes/passwordResetRoutes.js";
 import { pageRoutes } from "./routes/pageRoutes.js";
 import { attachOptionalAppUser } from "./authRequest.js";
+import { getAccountStoreStatus } from "./authStore.js";
 import { getRequestContext } from "./requestContext.js";
 
 await initCachePersistence();
@@ -187,6 +188,7 @@ app.addHook("preSerialization", async (_request, _reply, payload) => {
 
 app.get("/debug/status", async () => {
     return {
+        accounts: await getAccountStoreStatus(),
         challenge: getChallengeStatus(),
         backgroundJobs: getBackgroundJobStatus(),
         rateLimit: getRateLimitStatus(),
@@ -231,6 +233,19 @@ try {
     app.log.info(`Server läuft auf http://${host}:${port}`);
 
     startCanarySchedule();
+
+    // Konten und Reset Token liegen in data/. Ist der Ordner nicht beschreibbar (Docker Volume, das einem anderen
+    // Benutzer gehört), scheitern Registrierung und Passwort Reset mit einem Serverfehler. Das soll im Log stehen.
+    void getAccountStoreStatus().then((status) => {
+        if (status.writable && status.readable) {
+            app.log.info("Account store ok");
+        } else {
+            app.log.error(
+                { accounts: status },
+                "Account store not usable: registration and password reset will fail. In Docker run: sudo chown -R 1000:1000 data logs"
+            );
+        }
+    });
 
     // Check the SMTP login once at startup, so a wrong password shows up here and not only when a user
     // misses their reset mail. Sends nothing.

@@ -1,14 +1,15 @@
 // In-memory rate limit for password-reset requests, keyed by normalized email.
-// Deliberately silent: callers skip sending (but still answer generically) when
-// the limit is hit, so it doubles as abuse protection without leaking which
-// emails exist.
+// The key is the address that was typed, whether or not an account exists, so telling the caller about the
+// limit leaks nothing about which emails are registered.
 
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 3;
 
 const attemptsByKey = new Map<string, number[]>();
 
-export function allowPasswordResetRequest(key: string): boolean {
+export type ResetRequestDecision = { allowed: true } | { allowed: false; retryAfterMs: number };
+
+export function checkPasswordResetRequest(key: string): ResetRequestDecision {
     const now = Date.now();
     const windowStart = now - WINDOW_MS;
 
@@ -18,11 +19,17 @@ export function allowPasswordResetRequest(key: string): boolean {
 
     if (recent.length >= MAX_REQUESTS_PER_WINDOW) {
         attemptsByKey.set(key, recent);
-        return false;
+
+        return { allowed: false, retryAfterMs: Math.max(1000, (recent[0] ?? now) + WINDOW_MS - now) };
     }
 
     recent.push(now);
     attemptsByKey.set(key, recent);
 
-    return true;
+    return { allowed: true };
+}
+
+/** Nur für Tests. */
+export function resetPasswordResetRateLimit() {
+    attemptsByKey.clear();
 }

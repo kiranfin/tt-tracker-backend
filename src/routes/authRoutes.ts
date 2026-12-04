@@ -12,17 +12,26 @@ import { getRequiredAppUserId } from "../appUser.js";
 import { deleteAccount } from "../services/account.js";
 import { handleApiError } from "../utils/errors.js";
 
-const AuthBodySchema = z.object({
-    username: z.string().min(2).max(32),
-    password: z.string().min(8).max(200)
+// Die Form (Länge, erlaubte Zeichen, Mindestlänge) prüft der authStore mit eigenen Fehlercodes. Hier steht nur,
+// dass die Felder Text sind, damit ein zu kurzer Wert nicht als allgemeines "Ungültige Eingabe" endet.
+const LoginBodySchema = z.object({
+    username: z.string().max(200),
+    password: z.string().max(200)
 });
 
 const DeleteAccountBodySchema = z.object({
     password: z.string().min(1).max(200)
 });
 
-const RegisterBodySchema = AuthBodySchema.extend({
-    email: z.string().email().optional()
+const RegisterBodySchema = z.object({
+    username: z.string().max(200),
+    password: z.string().max(200),
+    // Leer gilt wie nicht angegeben, sonst scheitert die Registrierung an einem leeren Feld.
+    email: z
+        .string()
+        .max(320)
+        .optional()
+        .transform((value) => (value?.trim() ? value : undefined))
 });
 
 export async function authRoutes(app: FastifyInstance) {
@@ -70,7 +79,7 @@ export async function authRoutes(app: FastifyInstance) {
 
     app.post("/api/auth/login", async (request, reply) => {
         try {
-            const body = AuthBodySchema.parse(request.body);
+            const body = LoginBodySchema.parse(request.body);
 
             const user = await verifyAppUserLogin({
                 username: body.username,

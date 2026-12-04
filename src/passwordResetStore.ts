@@ -1,6 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
 import crypto from "node:crypto";
+import { createLock, readJsonFile, writeJsonFile } from "./jsonStore.js";
 
 type ResetTokenRecord = {
     id: string;
@@ -28,7 +27,7 @@ const RESET_STORE_FILE =
 
 const TOKEN_TTL_MS = 60 * 60 * 1000;
 
-let writeQueue: Promise<void> = Promise.resolve();
+const withStoreLock = createLock();
 
 function nowIso() {
     return new Date().toISOString();
@@ -43,30 +42,15 @@ function isExpired(record: ResetTokenRecord, now: number) {
 }
 
 async function readStore(): Promise<ResetStoreFile> {
-    try {
-        const raw = await readFile(RESET_STORE_FILE, "utf8");
-        const parsed = JSON.parse(raw) as Partial<ResetStoreFile>;
+    const parsed = await readJsonFile<Partial<ResetStoreFile>>(RESET_STORE_FILE, {});
 
-        return {
-            tokens: parsed.tokens ?? {}
-        };
-    } catch {
-        return {
-            tokens: {}
-        };
-    }
+    return {
+        tokens: parsed.tokens ?? {}
+    };
 }
 
 async function writeStore(store: ResetStoreFile) {
-    await mkdir(dirname(RESET_STORE_FILE), { recursive: true, mode: 0o700 });
-
-    writeQueue = writeQueue.then(() =>
-        writeFile(RESET_STORE_FILE, JSON.stringify(store, null, 2), {
-            mode: 0o600
-        })
-    );
-
-    await writeQueue;
+    await writeJsonFile(RESET_STORE_FILE, store);
 }
 
 function pruneExpiredAndUsed(store: ResetStoreFile, now: number) {
@@ -81,7 +65,11 @@ function pruneExpiredAndUsed(store: ResetStoreFile, now: number) {
  * Creates a fresh reset token for a user and invalidates any previous ones.
  * Returns the raw token (only sent to the user); only its hash is stored.
  */
-export async function createResetToken(userId: string): Promise<string> {
+export function createResetToken(userId: string): Promise<string> {
+    return withStoreLock(() => createResetTokenUnlocked(userId));
+}
+
+async function createResetTokenUnlocked(userId: string): Promise<string> {
     const store = await readStore();
     const now = Date.now();
 
@@ -115,7 +103,11 @@ export async function createResetToken(userId: string): Promise<string> {
  * Validates a raw token and marks it used (one-time use). Returns the userId.
  * Throws InvalidResetTokenError if the token is unknown, expired or already used.
  */
-export async function consumeResetToken(rawToken: string): Promise<string> {
+export function consumeResetToken(rawToken: string): Promise<string> {
+    return withStoreLock(() => consumeResetTokenUnlocked(rawToken));
+}
+
+async function consumeResetTokenUnlocked(rawToken: string): Promise<string> {
     const store = await readStore();
     const now = Date.now();
     const tokenHash = hashToken(rawToken);
@@ -136,7 +128,11 @@ export async function consumeResetToken(rawToken: string): Promise<string> {
 }
 
 /** Removes all reset tokens of a user (used when the account is deleted). */
-export async function deleteResetTokensForUser(userId: string): Promise<void> {
+export function deleteResetTokensForUser(userId: string): Promise<void> {
+    return withStoreLock(() => deleteResetTokensForUserUnlocked(userId));
+}
+
+async function deleteResetTokensForUserUnlocked(userId: string): Promise<void> {
     const store = await readStore();
     let changed = false;
 

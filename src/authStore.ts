@@ -1,6 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
 import crypto from "node:crypto";
+import { checkWritableDirectory, createLock, readJsonFile, writeJsonFile } from "./jsonStore.js";
 
 type StoredUser = {
     id: string;
@@ -51,10 +50,34 @@ export class InvalidCredentialsError extends Error {
     }
 }
 
+export class InvalidUsernameError extends Error {
+    constructor(readonly reason: "length" | "characters") {
+        super("Invalid username");
+        this.name = "InvalidUsernameError";
+    }
+}
+
+export class PasswordTooShortError extends Error {
+    constructor() {
+        super("Password too short");
+        this.name = "PasswordTooShortError";
+    }
+}
+
+export class InvalidEmailError extends Error {
+    constructor() {
+        super("Invalid email");
+        this.name = "InvalidEmailError";
+    }
+}
+
+export const MIN_PASSWORD_LENGTH = 8;
+
 const USER_STORE_FILE =
     process.env.TTTRACKER_USER_STORE_FILE ?? "./data/users.json";
 
-let writeQueue: Promise<void> = Promise.resolve();
+// Lesen, ändern, schreiben läuft hintereinander, sonst überschreiben sich zwei gleichzeitige Registrierungen.
+const withStoreLock = createLock();
 
 function nowIso() {
     return new Date().toISOString();
@@ -64,25 +87,23 @@ function normalizeUsername(username: string) {
     return username.trim().toLowerCase();
 }
 
-function isValidUsername(username: string) {
-    return /^[a-z0-9._-]{2,32}$/.test(username);
-}
-
 function assertValidUsername(username: string) {
     const normalized = normalizeUsername(username);
 
-    if (!isValidUsername(normalized)) {
-        throw new Error(
-            "Ungültiger Benutzername. Erlaubt: a-z, 0-9, Punkt, Unterstrich, Minus. Länge: 2-32."
-        );
+    if (normalized.length < 2 || normalized.length > 32) {
+        throw new InvalidUsernameError("length");
+    }
+
+    if (!/^[a-z0-9._-]+$/.test(normalized)) {
+        throw new InvalidUsernameError("characters");
     }
 
     return normalized;
 }
 
 function assertValidPassword(password: string) {
-    if (password.length < 8) {
-        throw new Error("Passwort muss mindestens 8 Zeichen haben.");
+    if (password.length < MIN_PASSWORD_LENGTH) {
+        throw new PasswordTooShortError();
     }
 }
 
@@ -98,37 +119,44 @@ function assertValidEmail(email: string) {
     const normalized = normalizeEmail(email);
 
     if (!isValidEmail(normalized)) {
-        throw new Error("Ungültige E-Mail-Adresse.");
+        throw new InvalidEmailError();
     }
 
     return normalized;
 }
 
 async function readStore(): Promise<UserStoreFile> {
-    try {
-        const raw = await readFile(USER_STORE_FILE, "utf8");
-        const parsed = JSON.parse(raw) as Partial<UserStoreFile>;
+    const parsed = await readJsonFile<Partial<UserStoreFile>>(USER_STORE_FILE, {});
 
-        return {
-            users: parsed.users ?? {}
-        };
-    } catch {
-        return {
-            users: {}
-        };
-    }
+    return {
+        users: parsed.users ?? {}
+    };
 }
 
 async function writeStore(store: UserStoreFile) {
-    await mkdir(dirname(USER_STORE_FILE), { recursive: true, mode: 0o700 });
+    await writeJsonFile(USER_STORE_FILE, store);
+}
 
-    writeQueue = writeQueue.then(() =>
-        writeFile(USER_STORE_FILE, JSON.stringify(store, null, 2), {
-            mode: 0o600
-        })
-    );
+/** Für /debug/status und den Start: kann der Server Konten speichern? */
+export async function getAccountStoreStatus() {
+    const directory = await checkWritableDirectory(USER_STORE_FILE);
+    let readable = true;
+    let readReason: string | null = null;
 
-    await writeQueue;
+    try {
+        await readStore();
+    } catch (error) {
+        readable = false;
+        readReason = error instanceof Error ? error.message : String(error);
+    }
+
+    return {
+        file: USER_STORE_FILE,
+        writable: directory.ok,
+        writeError: directory.reason,
+        readable,
+        readError: readReason
+    };
 }
 
 function hashPassword(password: string, salt: string) {
@@ -154,7 +182,15 @@ function toPublicUser(user: StoredUser): PublicAppUser {
     };
 }
 
-export async function createAppUser(params: {
+export function createAppUser(params: {
+    username: string;
+    password: string;
+    email?: string;
+}): Promise<PublicAppUser> {
+    return withStoreLock(() => createAppUserUnlocked(params));
+}
+
+async function createAppUserUnlocked(params: {
     username: string;
     password: string;
     email?: string;
@@ -264,7 +300,11 @@ export async function findAppUserByEmail(
     return user ? toPublicUser(user) : null;
 }
 
-export async function setAppUserEmail(
+export function setAppUserEmail(userId: string, emailInput: string): Promise<PublicAppUser> {
+    return withStoreLock(() => setAppUserEmailUnlocked(userId, emailInput));
+}
+
+async function setAppUserEmailUnlocked(
     userId: string,
     emailInput: string
 ): Promise<PublicAppUser> {
@@ -295,7 +335,11 @@ export async function setAppUserEmail(
     return toPublicUser(user);
 }
 
-export async function setAppUserPassword(
+export function setAppUserPassword(userId: string, newPassword: string): Promise<PublicAppUser> {
+    return withStoreLock(() => setAppUserPasswordUnlocked(userId, newPassword));
+}
+
+async function setAppUserPasswordUnlocked(
     userId: string,
     newPassword: string
 ): Promise<PublicAppUser> {
@@ -319,7 +363,11 @@ export async function setAppUserPassword(
 }
 
 /** Löscht das Konto. Gibt false zurück, wenn es das Konto nicht gibt. */
-export async function deleteAppUser(userId: string): Promise<boolean> {
+export function deleteAppUser(userId: string): Promise<boolean> {
+    return withStoreLock(() => deleteAppUserUnlocked(userId));
+}
+
+async function deleteAppUserUnlocked(userId: string): Promise<boolean> {
     const store = await readStore();
 
     if (!store.users[userId]) {

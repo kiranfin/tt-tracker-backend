@@ -15,6 +15,8 @@ services:
       - "127.0.0.1:${PORT:-4001}:4001"
     volumes:
       # Users, sessions, password resets, cache.json and store.db survive rebuilds.
+      # The container runs as user "node" (uid 1000). If ./data belongs to someone else, registration and password
+      # reset fail with a server error: run `sudo chown -R 1000:1000 data logs` on the host once.
       - ./data:/app/data
       - ./logs:/app/logs
     # Give the server time to flush the cache and close SQLite on `docker compose down`.

@@ -25,7 +25,14 @@ import {
 } from "../snapshotErrors.js";
 import { StoreUnavailableError } from "../store/grantStore.js";
 import { InvalidTokenError } from "../authToken.js";
-import { UserNotFoundError } from "../authStore.js";
+import {
+    InvalidEmailError,
+    InvalidUsernameError,
+    MIN_PASSWORD_LENGTH,
+    PasswordTooShortError,
+    UserNotFoundError
+} from "../authStore.js";
+import { AccountStoreError } from "../jsonStore.js";
 
 const UPSTREAM_UNAVAILABLE_MESSAGE =
     "myTischtennis hat gerade eine Störung und liefert diese Daten nicht. Bitte später erneut versuchen.";
@@ -61,6 +68,49 @@ export function handleApiError(error: unknown, reply: FastifyReply) {
                 code: "INVALID_INPUT",
                 message: "Ungültige Eingabe.",
                 details: error.flatten()
+            }
+        });
+    }
+
+    // Eingaben bei Registrierung und E-Mail Änderung: jede Ursache hat einen eigenen Code, die App zeigt dazu
+    // einen eigenen Text. Vorher kam hier ein ungefangener Error und damit ein 500.
+    if (error instanceof InvalidUsernameError) {
+        return reply.code(400).send({
+            error: {
+                code: "INVALID_USERNAME",
+                reason: error.reason,
+                message:
+                    error.reason === "length"
+                        ? "Der Benutzername muss 2 bis 32 Zeichen lang sein."
+                        : "Im Benutzernamen sind nur Buchstaben a bis z, Zahlen, Punkt, Unterstrich und Minus erlaubt (keine Leerzeichen, Umlaute oder @)."
+            }
+        });
+    }
+
+    if (error instanceof PasswordTooShortError) {
+        return reply.code(400).send({
+            error: {
+                code: "PASSWORD_TOO_SHORT",
+                message: `Das Passwort muss mindestens ${MIN_PASSWORD_LENGTH} Zeichen haben.`
+            }
+        });
+    }
+
+    if (error instanceof InvalidEmailError) {
+        return reply.code(400).send({
+            error: {
+                code: "INVALID_EMAIL",
+                message: "Diese E-Mail-Adresse ist ungültig."
+            }
+        });
+    }
+
+    // Die Konten Datei ist nicht les- oder schreibbar. Das ist ein Serverproblem, die Eingabe ist in Ordnung.
+    if (error instanceof AccountStoreError) {
+        return reply.code(503).send({
+            error: {
+                code: "ACCOUNT_STORE_UNAVAILABLE",
+                message: "Konten können auf dem Server gerade nicht gespeichert werden. Bitte später erneut versuchen."
             }
         });
     }

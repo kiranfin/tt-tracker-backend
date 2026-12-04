@@ -28,7 +28,7 @@ let lastCheckAt: string | null = null;
 let lastOk: boolean | null = null;
 let lastError: MailError | null = null;
 
-function isMailConfigured() {
+export function isMailConfigured() {
     try {
         getMailConfig();
         return true;
