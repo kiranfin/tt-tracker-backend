@@ -2,10 +2,6 @@ import type { FastifyReply } from "fastify";
 import { ZodError } from "zod";
 import { AppUserRequiredError, InvalidAppUserError } from "../appUser.js";
 import {
-    MyttAccountRequiredError,
-    MyttSessionExpiredError
-} from "../myttSessionStore.js";
-import {
     LocalRateLimitError,
     RelayRequiredError,
     RelayThrottledError,
@@ -33,6 +29,14 @@ import {
     UserNotFoundError
 } from "../authStore.js";
 import { AccountStoreError } from "../jsonStore.js";
+
+/** Die Route gibt es nicht mehr, weil die App die Daten jetzt selbst auf dem Gerät holt. */
+export class AppUpdateRequiredError extends Error {
+    constructor() {
+        super("App update required");
+        this.name = "AppUpdateRequiredError";
+    }
+}
 
 const UPSTREAM_UNAVAILABLE_MESSAGE =
     "myTischtennis hat gerade eine Störung und liefert diese Daten nicht. Bitte später erneut versuchen.";
@@ -152,25 +156,11 @@ export function handleApiError(error: unknown, reply: FastifyReply) {
         });
     }
 
-    if (error instanceof MyttAccountRequiredError) {
-        return reply.code(403).send({
+    if (error instanceof AppUpdateRequiredError) {
+        return reply.code(410).send({
             error: {
-                code: "MYTT_ACCOUNT_REQUIRED",
-                message:
-                    "Für diese Funktion ist eine eigene oder freigegebene myTischtennis-Session nötig."
-            }
-        });
-    }
-
-    if (error instanceof MyttSessionExpiredError) {
-        return reply.code(401).send({
-            error: {
-                code: error.delegated
-                    ? "MYTT_SHARED_SESSION_EXPIRED"
-                    : "MYTT_AUTH_EXPIRED",
-                message: error.delegated
-                    ? "Die freigegebene myTischtennis-Session ist abgelaufen."
-                    : "Deine myTischtennis-Session ist abgelaufen. Bitte Cookie erneuern."
+                code: "APP_UPDATE_REQUIRED",
+                message: "Bitte aktualisiere die App."
             }
         });
     }

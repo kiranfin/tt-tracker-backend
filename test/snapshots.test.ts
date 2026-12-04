@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, before, beforeEach, describe, it } from "node:test";
+import { before, beforeEach, describe, it } from "node:test";
 
-let dir: string;
-let sessions: typeof import("../src/myttSessionStore.js");
+let sessions: typeof import("../src/services/grants.js");
 let snapshots: typeof import("../src/services/snapshots.js");
 let errors: typeof import("../src/snapshotErrors.js");
 let grantStore: typeof import("../src/store/grantStore.js");
@@ -15,39 +11,11 @@ const HOUR = 60 * 60 * 1000;
 const NOW = Date.parse("2026-10-30T12:00:00Z");
 
 before(async () => {
-    dir = await mkdtemp(join(tmpdir(), "tttracker-snapshots-"));
-
-    process.env.TTTRACKER_SESSION_STORE_FILE = join(dir, "sessions.json");
-    process.env.TTTRACKER_SESSION_SECRET = "x".repeat(40);
-
-    // Alte Datei mit einer Freigabe: sie muss in die Ablage übernommen werden.
-    await writeFile(
-        process.env.TTTRACKER_SESSION_STORE_FILE,
-        JSON.stringify({
-            sessions: {},
-            grants: {
-                legacy1: {
-                    id: "legacy1",
-                    ownerUserId: "legacy-owner",
-                    granteeUserId: "legacy-friend",
-                    scopes: ["ttr:read"],
-                    expiresAt: null,
-                    createdAt: "2026-10-01T10:00:00.000Z",
-                    revokedAt: null
-                }
-            }
-        })
-    );
-
-    sessions = await import("../src/myttSessionStore.js");
+    sessions = await import("../src/services/grants.js");
     snapshots = await import("../src/services/snapshots.js");
     errors = await import("../src/snapshotErrors.js");
     grantStore = await import("../src/store/grantStore.js");
     snapshotStore = await import("../src/store/snapshotStore.js");
-});
-
-after(async () => {
-    await rm(dir, { recursive: true, force: true });
 });
 
 let counter = 0;
@@ -93,16 +61,6 @@ function body(extra: Record<string, unknown> = {}) {
 async function share(scopes: ("ttr:read" | "ttr_history:read")[] = ["ttr:read", "ttr_history:read"], expiresAt?: string) {
     return sessions.createMyttGrant({ ownerUserId: owner, granteeUserId: friend, scopes, expiresAt });
 }
-
-describe("grants in the store", () => {
-    it("takes over grants from the old session file once", async () => {
-        const status = await sessions.getMyttStatusForUser("legacy-friend");
-
-        assert.equal(status.grantsReceived.length, 1);
-        assert.equal(status.grantsReceived[0]!.id, "legacy1");
-        assert.equal(grantStore.getGrant("legacy1")?.ownerUserId, "legacy-owner");
-    });
-});
 
 describe("snapshot upload", () => {
     it("refuses an upload while nothing is shared", async () => {
@@ -317,11 +275,10 @@ describe("shared player", () => {
         );
     });
 
-    it("drops the snapshot with the next status once every grant has expired", async () => {
+    it("reports no active grants once every grant has expired", async () => {
         const created = await share();
-        snapshots.uploadSnapshot(owner, body(), NOW);
 
-        // Ablauf nachträglich in die Vergangenheit setzen (die Ablage kennt kein Update, also neu anlegen).
+        // Ablauf nachträglich in die Vergangenheit setzen (die Ablage kennt kein Update).
         const db = (await import("../src/store/db.js")).getStoreDb()!;
         db.prepare("UPDATE mytt_grants SET expires_at = ? WHERE id = ?").run(
             new Date(Date.now() - 1000).toISOString(),
@@ -331,7 +288,7 @@ describe("shared player", () => {
         const status = await sessions.getMyttStatusForUser(owner);
 
         assert.equal(status.hasActiveGrants, false);
-        assert.equal(snapshotStore.getSnapshotByUser(owner), null);
+        assert.equal(status.ownSession, null);
     });
 
     it("does not hand the snapshot to its own owner", async () => {

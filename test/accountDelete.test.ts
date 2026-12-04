@@ -8,7 +8,7 @@ import type { FastifyInstance } from "fastify";
 let dir: string;
 let app: FastifyInstance;
 let authStore: typeof import("../src/authStore.js");
-let sessions: typeof import("../src/myttSessionStore.js");
+let sessions: typeof import("../src/services/grants.js");
 let grantStore: typeof import("../src/store/grantStore.js");
 let snapshotStore: typeof import("../src/store/snapshotStore.js");
 let resetStore: typeof import("../src/passwordResetStore.js");
@@ -22,12 +22,10 @@ before(async () => {
 
     process.env.TTTRACKER_USER_STORE_FILE = join(dir, "users.json");
     process.env.TTTRACKER_PASSWORD_RESET_STORE_FILE = join(dir, "resets.json");
-    process.env.TTTRACKER_SESSION_STORE_FILE = join(dir, "sessions.json");
-    process.env.TTTRACKER_SESSION_SECRET = "x".repeat(40);
     process.env.TTTRACKER_AUTH_SECRET = "y".repeat(40);
 
     authStore = await import("../src/authStore.js");
-    sessions = await import("../src/myttSessionStore.js");
+    sessions = await import("../src/services/grants.js");
     grantStore = await import("../src/store/grantStore.js");
     snapshotStore = await import("../src/store/snapshotStore.js");
     resetStore = await import("../src/passwordResetStore.js");
@@ -79,8 +77,7 @@ describe("account deletion", () => {
         const owner = await createUser("delete-owner");
         const friend = await createUser("delete-friend");
 
-        // Freigabe als Besitzer und als Empfänger, dazu ein Cookie, ein Stand und ein Reset Link.
-        await sessions.setMyttCookieForUser({ ownerUserId: owner.user.id, cookie: "a=1; b=2" });
+        // Freigabe als Besitzer und als Empfänger, dazu ein Stand und ein Reset Link.
         await sessions.createMyttGrant({ ownerUserId: owner.user.id, granteeUserId: friend.user.id, scopes: SCOPES });
         await sessions.createMyttGrant({ ownerUserId: friend.user.id, granteeUserId: owner.user.id, scopes: SCOPES });
         snapshotStore.saveSnapshot({

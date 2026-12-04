@@ -88,7 +88,7 @@ chunk is rechecked after 30 min), key `andro-ranking:<country>:<gender>:<associa
 ## Personal data and sharing
 
 Data that needs a myTT login is fetched by the phone only, with the cookie on the device. The server holds
-no cookie for the new app versions. When a user shares their rating with another app user (a grant), the
+no cookie at all. When a user shares their rating with another app user (a grant), the
 phone uploads the last data it got from myTT as a snapshot:
 
 - `PUT /api/me/mytt/snapshots` takes the raw myTT history (checked against `PlayerTtrHistoryResponseSchema`),
@@ -96,12 +96,15 @@ phone uploads the last data it got from myTT as a snapshot:
   limited. The first upload binds the user to that player id, another id needs `replacePlayer`.
 - `GET /api/shared/players/:nuid` returns the snapshot to a receiver whose grant allows it:
   `ttr:read` gives the current rating, `ttr_history:read` the history. Always with `fetchedAt` and the owner name.
-- The snapshot is deleted as soon as the last grant is revoked or expired.
+- The snapshot is deleted as soon as the last grant is revoked (and with the account). An expired grant stops
+  serving the snapshot, the upload rules (`NOT_SHARING`) refuse new data.
 - Grants live in SQLite (`store/grantStore.ts`), snapshots in `store/snapshotStore.ts`, the rules in
-  `services/snapshots.ts`. Grants from the old `data/mytt-sessions.json` are imported on first start.
+  `services/snapshots.ts`, the grant rules in `services/grants.ts`.
 
-The old server cookie routes (`/api/me/mytt/cookie`, `/ttr`, `/ttr-history`, `/head-to-head`, `/compare`) stay
-for old app versions during the transition and are removed afterwards.
+The old server cookie routes are gone. `PUT /api/me/mytt/cookie` and `GET /api/players/:nuid/ttr`,
+`/ttr-history`, `/head-to-head` and `/api/players/:left/compare/:right` answer `410 APP_UPDATE_REQUIRED`.
+`DELETE /api/me/mytt/cookie` stays as a no-op (`{ ok: true }`) and `GET /api/me/mytt/status` always returns
+`ownSession: null`, so old app versions keep working. The server stores no cookie and no session secret.
 
 ## Adding a new kind of data
 
@@ -200,8 +203,7 @@ App  --GET /api/... (x-tt-relay: 1)-->  Backend: the load runs again and reads t
   `readByPolicy` also turns a load that swallowed a missing answer into `RelayRequiredError`, so no incomplete
   value is cached, and loads with relay run without stale-while-revalidate.
 - Relay answers skip the queue, budget and breakers (no server traffic). `meta.origin` is `relay`.
-- Stays on the server: background work (`runInBackground`: Andro candidate search, canary) and every request
-  with a cookie (old server cookie routes).
+- Stays on the server: background work (`runInBackground`: Andro candidate search, canary).
 - **Every request to `www.mytischtennis.de` counts against the quota** (measured, 2026-11-16), including the
   `/api/ttr/*` JSON endpoints, `?_data=` loaders and HTML pages. Only calls to this backend and the logo images
   (`ttde-portal.liga.nu`) are free.

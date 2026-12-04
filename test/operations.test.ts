@@ -69,8 +69,6 @@ describe("cache key kinds", () => {
         const keys = [
             cacheKeys.playerSearch("abc", 1, 8),
             cacheKeys.clubSearch("abc", 1, 8),
-            cacheKeys.playerTtr("NU1"),
-            cacheKeys.playerTtrHistory("NU1"),
             cacheKeys.playerTtrEstimate("NU1", "TTBW", "1"),
             cacheKeys.playerClub("1"),
             cacheKeys.clubHead("TTBW", "1"),

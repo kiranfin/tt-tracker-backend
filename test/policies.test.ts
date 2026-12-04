@@ -27,8 +27,6 @@ describe("data policies", () => {
         const fixed: Array<[DataKind, number]> = [
             ["PLAYER_SEARCH", DAY],
             ["CLUB_SEARCH", DAY],
-            ["PLAYER_TTR", 30 * MINUTE],
-            ["PLAYER_TTR_HISTORY", HOUR],
             ["CLUB_TEAMS", 12 * HOUR],
             ["CLUB_INFO", 12 * HOUR],
             ["CLUB_HEAD", 30 * DAY],
@@ -279,8 +277,6 @@ describe("cache keys", () => {
     it("keeps the stored key formats", () => {
         assert.equal(cacheKeys.playerSearch("Max Muster", 1, 8), "players:max muster:1:8");
         assert.equal(cacheKeys.clubSearch("TTV", 2, 8), "clubs:ttv:2:8");
-        assert.equal(cacheKeys.playerTtr("NU1"), "player-ttr:NU1");
-        assert.equal(cacheKeys.playerTtrHistory("NU1"), "player-ttr-history:NU1");
         assert.equal(
             cacheKeys.playerTtrEstimate("NU1", "TTBW", "2055064", undefined),
             "player-ttr-estimate:NU1:TTBW:2055064:"

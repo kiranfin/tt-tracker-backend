@@ -139,9 +139,7 @@ export const DATA_POLICIES = {
     PLAYER_SEARCH: policy<unknown>(DAY),
     CLUB_SEARCH: policy<unknown>(DAY),
 
-    // Spieler (die persönlichen TTR Pfade fallen mit Phase 4 weg)
-    PLAYER_TTR: policy<unknown>(30 * MINUTE, { swr: false }),
-    PLAYER_TTR_HISTORY: policy<unknown>(HOUR, { swr: false }),
+    // Spieler
     // Unvollständige Schätzung (pending): nur kurz cachen, der nächste Aufruf lädt die nächste Etappe.
     PLAYER_TTR_ESTIMATE: policy<{ coverage: { pending: number } }>(30 * MINUTE, {
         isEmpty: (estimate) => estimate.coverage.pending > 0,

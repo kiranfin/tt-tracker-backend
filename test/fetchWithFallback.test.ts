@@ -10,7 +10,6 @@ import {
     UpstreamFormatError,
     UpstreamRateLimitError
 } from "../src/upstream/errors.js";
-import { MyttSessionExpiredError } from "../src/myttSessionStore.js";
 
 describe("fetchWithFallback", () => {
     it("returns the primary result and skips the fallback", async () => {
@@ -131,9 +130,9 @@ describe("fetchWithFallback", () => {
         }
     });
 
-    it("does not fall back on session or local limit errors", async () => {
+    it("does not fall back on unknown or local limit errors", async () => {
         const errors = [
-            new MyttSessionExpiredError({ sessionOwnerUserId: "u", delegated: false }),
+            new Error("unexpected failure"),
             new LocalRateLimitError(1000, "breaker_open")
         ];
 

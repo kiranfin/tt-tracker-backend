@@ -29,8 +29,6 @@ export const cacheKeys = {
     clubSearch: (query: string, page: number, pagesize: number) =>
         `clubs:${query.toLowerCase()}:${page}:${pagesize}`,
 
-    playerTtr: (nuid: string) => `player-ttr:${nuid}`,
-    playerTtrHistory: (nuid: string) => `player-ttr-history:${nuid}`,
     playerTtrEstimate: (nuid: string, organization: string, clubNumber: string, name?: string) =>
         `player-ttr-estimate:${nuid}:${organization}:${clubNumber}:${name ?? ""}`,
     // normalizedId: Spieler ID ohne NU Präfix.
@@ -150,8 +148,6 @@ export const cacheKeys = {
 const KIND_BY_PREFIX: Record<string, string> = {
     players: "PLAYER_SEARCH",
     clubs: "CLUB_SEARCH",
-    "player-ttr": "PLAYER_TTR",
-    "player-ttr-history": "PLAYER_TTR_HISTORY",
     "player-ttr-estimate": "PLAYER_TTR_ESTIMATE",
     "player-club": "PLAYER_CLUB",
     "club-head": "CLUB_HEAD",

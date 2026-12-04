@@ -1,16 +1,9 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { getRequiredAppUserId } from "../appUser.js";
 import { config } from "../config.js";
 import { getPlayerTtrEstimate } from "../services/estimate.js";
-import {
-    comparePlayers,
-    getHeadToHead,
-    getPersonalTtr,
-    getPersonalTtrHistory
-} from "../services/personalTtr.js";
 import { getPublicPlayerRating } from "../services/rating.js";
-import { handleApiError, sendInvalidInput } from "../utils/errors.js";
-import { normalizeNuid, toHeadToHeadOtherUser } from "../utils/nuid.js";
+import { AppUpdateRequiredError, handleApiError, sendInvalidInput } from "../utils/errors.js";
+import { normalizeNuid } from "../utils/nuid.js";
 
 function isValidNuid(nuid: string) {
     return nuid.length >= 3;
@@ -77,26 +70,6 @@ export async function playerRoutes(app: FastifyInstance) {
         }
     });
 
-    app.get("/api/players/:nuid/ttr", async (request, reply) => {
-        try {
-            const requestingUserId = getRequiredAppUserId(request);
-
-            const { nuid: rawNuid } = request.params as { nuid: string };
-            const nuid = normalizeNuid(rawNuid);
-
-            if (!isValidNuid(nuid)) {
-                return sendInvalidInput(reply, "Ungültige Spieler-ID.");
-            }
-
-            const { value, meta } = await getPersonalTtr(requestingUserId, nuid);
-
-            return { data: value, meta };
-        } catch (error) {
-            request.log.error(error);
-            return handleApiError(error, reply);
-        }
-    });
-
     // Geschätzter TTR und Verlauf aus öffentlichen Spielberichten, ohne myTischtennis Login.
     app.get("/api/players/:nuid/ttr-estimate", async (request, reply) => {
         // Ein kalter Lauf erzeugt dutzende myTT Requests, deshalb vorerst abgeschaltet.
@@ -126,82 +99,13 @@ export async function playerRoutes(app: FastifyInstance) {
         }
     });
 
-    app.get("/api/players/:nuid/ttr-history", async (request, reply) => {
-        try {
-            const requestingUserId = getRequiredAppUserId(request);
-
-            const { nuid: rawNuid } = request.params as { nuid: string };
-            const nuid = normalizeNuid(rawNuid);
-
-            if (!isValidNuid(nuid)) {
-                return sendInvalidInput(reply, "Ungültige Spieler-ID.");
-            }
-
-            const { value, meta } = await getPersonalTtrHistory(requestingUserId, nuid);
-
-            return { data: value, meta };
-        } catch (error) {
-            request.log.error(error);
-            return handleApiError(error, reply);
-        }
-    });
-
-    app.get("/api/players/:nuid/head-to-head", async (request, reply) => {
-        try {
-            const requestingUserId = getRequiredAppUserId(request);
-
-            const { nuid: rawNuid } = request.params as { nuid: string };
-            const nuid = normalizeNuid(rawNuid);
-            const otherUser = toHeadToHeadOtherUser(nuid);
-
-            if (!isValidNuid(otherUser)) {
-                return sendInvalidInput(reply, "Ungültige Gegner-ID.");
-            }
-
-            const { value, meta } = await getHeadToHead(requestingUserId, nuid, otherUser);
-
-            return { data: value, meta };
-        } catch (error) {
-            request.log.error(error);
-            return handleApiError(error, reply);
-        }
-    });
-
-    app.get("/api/players/:leftNuid/compare/:rightNuid", async (request, reply) => {
-        try {
-            const requestingUserId = getRequiredAppUserId(request);
-
-            const { leftNuid: rawLeftNuid, rightNuid: rawRightNuid } = request.params as {
-                leftNuid: string;
-                rightNuid: string;
-            };
-
-            const leftNuid = normalizeNuid(rawLeftNuid);
-            const rightNuid = normalizeNuid(rawRightNuid);
-
-            if (!isValidNuid(leftNuid)) {
-                return sendInvalidInput(reply, "Ungültige erste Spieler-ID.");
-            }
-
-            if (!isValidNuid(rightNuid)) {
-                return sendInvalidInput(reply, "Ungültige zweite Spieler-ID.");
-            }
-
-            if (leftNuid === rightNuid) {
-                return sendInvalidInput(reply, "Bitte zwei unterschiedliche Spieler auswählen.");
-            }
-
-            const { value, meta } = await comparePlayers(
-                requestingUserId,
-                leftNuid,
-                rightNuid,
-                (info, message) => request.log.warn(info, message)
-            );
-
-            return { data: value, meta };
-        } catch (error) {
-            request.log.error(error);
-            return handleApiError(error, reply);
-        }
-    });
+    // Die persönlichen Pfade gibt es nicht mehr: die App holt TTR, Verlauf und Head to Head auf dem Gerät.
+    for (const path of [
+        "/api/players/:nuid/ttr",
+        "/api/players/:nuid/ttr-history",
+        "/api/players/:nuid/head-to-head",
+        "/api/players/:leftNuid/compare/:rightNuid"
+    ]) {
+        app.get(path, async (_request, reply) => handleApiError(new AppUpdateRequiredError(), reply));
+    }
 }

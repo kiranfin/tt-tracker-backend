@@ -1,12 +1,5 @@
 import { config } from "../config.js";
 import { writeJsonLog } from "../fileLogger.js";
-import {
-    markMyttSessionExpired,
-    MyttSessionExpiredError,
-    resolveMyttSessionForRequest,
-    type MyttScope,
-    type ResolvedMyttSession
-} from "../myttSessionStore.js";
 import { getRequestContext } from "../requestContext.js";
 import { fetchWithFallback } from "../sources/fetchWithFallback.js";
 import { getRouteDataFromPage } from "../sources/html/pageRoute.js";
@@ -30,16 +23,12 @@ type JsonRequestParams<T> = {
     searchParams?: URLSearchParams;
     body?: URLSearchParams;
     schema: Schema<T>;
-    authenticated?: boolean;
-    requestingUserId?: string;
-    requiredScope?: MyttScope;
     countTowardsLocalRateLimit?: boolean;
     extraHeaders?: Record<string, string>;
 };
 
 function buildHeaders(params: {
     method: "GET" | "POST";
-    sessionCookie?: string;
     extraHeaders?: Record<string, string>;
 }) {
     const headers: Record<string, string> = {
@@ -52,32 +41,7 @@ function buildHeaders(params: {
         ...params.extraHeaders
     };
 
-    if (params.sessionCookie) {
-        headers.cookie = params.sessionCookie;
-    }
-
     return headers;
-}
-
-function responseLooksLikeAuthExpired(response: Response, bodyText: string) {
-    if ([401, 403, 419].includes(response.status)) {
-        return true;
-    }
-
-    const contentType = response.headers.get("content-type") ?? "";
-
-    if (!contentType.includes("text/html")) {
-        return false;
-    }
-
-    const lower = bodyText.toLowerCase();
-
-    return (
-        lower.includes('type="password"') &&
-        (lower.includes("login") ||
-            lower.includes("einloggen") ||
-            lower.includes("anmelden"))
-    );
 }
 
 // PostgREST Fehler, wenn die Datenbank hinter myTischtennis nicht erreichbar ist
@@ -140,15 +104,6 @@ async function requestJson<T>(
 
     const context = getRequestContext();
 
-    let session: ResolvedMyttSession | null = null;
-
-    if (params.authenticated) {
-        session = await resolveMyttSessionForRequest({
-            requesterUserId: params.requestingUserId ?? context?.appUserId ?? "",
-            requiredScope: params.requiredScope ?? "ttr:read"
-        });
-    }
-
     const url = new URL(`${config.upstream.baseUrl}${params.path}`);
 
     params.searchParams?.forEach((value, key) => {
@@ -167,24 +122,9 @@ async function requestJson<T>(
             timeoutMs: config.upstream.requestTimeoutMs,
             headers: buildHeaders({
                 method,
-                sessionCookie: session?.cookie,
                 extraHeaders: params.extraHeaders
-            }),
-            logExtra: {
-                requesterUserId: session?.requesterUserId,
-                sessionOwnerUserId: session?.sessionOwnerUserId,
-                sessionMode: session?.mode
-            }
+            })
         });
-
-        if (session && responseLooksLikeAuthExpired(response, bodyText)) {
-            await markMyttSessionExpired(session.sessionOwnerUserId);
-
-            throw new MyttSessionExpiredError({
-                sessionOwnerUserId: session.sessionOwnerUserId,
-                delegated: session.mode === "delegated"
-            });
-        }
 
         if (response.status === 429) {
             throw new UpstreamRateLimitError();

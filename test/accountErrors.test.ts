@@ -20,8 +20,6 @@ before(async () => {
 
     process.env.TTTRACKER_USER_STORE_FILE = usersFile;
     process.env.TTTRACKER_PASSWORD_RESET_STORE_FILE = join(dir, "resets.json");
-    process.env.TTTRACKER_SESSION_STORE_FILE = join(dir, "sessions.json");
-    process.env.TTTRACKER_SESSION_SECRET = "x".repeat(40);
     process.env.TTTRACKER_AUTH_SECRET = "y".repeat(40);
 
     authStore = await import("../src/authStore.js");

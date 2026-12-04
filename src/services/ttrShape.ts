@@ -1,5 +1,9 @@
 import type { PlayerTtrHistoryResponse, PlayerTtrResponse } from "../schemas.js";
-import { hasAuthError } from "./compare.js";
+
+/** True, wenn die rohe myTischtennis Antwort ein `error` Feld trägt. */
+export function hasAuthError(response: { error?: unknown | null }) {
+    return response.error !== null && response.error !== undefined;
+}
 
 /** Die Form, in der die App aktuellen TTR und Verlauf bekommt (aus der rohen myTischtennis Antwort). */
 export function toTtrData(nuid: string, raw: PlayerTtrResponse) {
