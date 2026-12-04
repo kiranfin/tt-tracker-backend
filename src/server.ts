@@ -33,6 +33,23 @@ import { pageRoutes } from "./routes/pageRoutes.js";
 import { attachOptionalAppUser } from "./authRequest.js";
 import { getAccountStoreStatus } from "./authStore.js";
 import { getRequestContext } from "./requestContext.js";
+import { closeDb, waitForDb } from "./db/client.js";
+import { getDbStatus } from "./db/status.js";
+
+// Ohne Postgres startet das Backend nicht: erst warten (bis 30 s), dann mit klarer Meldung abbrechen.
+if (!config.db.url) {
+    console.error(
+        "DATABASE_URL fehlt. Beispiel: postgres://ttr_app:<passwort>@db:5432/ttr. Mit Docker baut docker-compose.yml sie aus DB_APP_PASSWORD."
+    );
+    process.exit(1);
+}
+
+try {
+    await waitForDb();
+} catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+}
 
 await initCachePersistence();
 
@@ -188,6 +205,7 @@ app.addHook("preSerialization", async (_request, _reply, payload) => {
 
 app.get("/debug/status", async () => {
     return {
+        db: await getDbStatus(),
         accounts: await getAccountStoreStatus(),
         challenge: getChallengeStatus(),
         backgroundJobs: getBackgroundJobStatus(),
@@ -257,13 +275,21 @@ try {
         }
     });
 
-    // Cache vor dem Beenden sichern, damit ein Neustart nicht mit leerem Cache beginnt.
+    // Cache vor dem Beenden sichern, damit ein Neustart nicht mit leerem Cache beginnt. Hängt etwas, beendet
+    // der Timer den Prozess nach 20 s (Docker wartet 30 s, bevor es SIGKILL schickt).
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
         process.once(signal, () => {
+            setTimeout(() => {
+                console.error("Shutdown dauert zu lange, Prozess wird beendet.");
+                process.exit(1);
+            }, 20_000).unref();
+
             void app
                 .close()
                 .then(() => flushCacheToDisk())
                 .then(() => closeStore())
+                .then(() => closeDb())
+                .catch((error) => console.error("Fehler beim Beenden", error))
                 .finally(() => process.exit(0));
         });
     }

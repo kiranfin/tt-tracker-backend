@@ -76,18 +76,27 @@ Node.js and npm are only needed for local development.
    cp .env.example .env
    ```
 
-3. Create the data folders and give them to the container user (`node`, uid 1000):
+3. Create the database passwords (adds `POSTGRES_PASSWORD`, `DB_OWNER_PASSWORD` and `DB_APP_PASSWORD` to `.env`, never overwrites existing values):
+   ```bash
+   node scripts/setup-env.mjs
+   ```
+
+4. Create the data folders and give them to the container user (`node`, uid 1000), until all files have moved to Postgres:
    ```bash
    mkdir -p data logs
    sudo chown -R 1000:1000 data logs
    ```
 
-4. Build and start the container:
+5. Build and start the containers:
    ```bash
    docker compose up -d --build
    ```
 
 The container is published on `127.0.0.1:${PORT}` of the host (default 4001), so it stays behind the reverse proxy. `HOST` from `.env` is ignored inside the container. `data/` (users, sessions, `store.db`, `cache.json`) and `logs/` are mounted from the project folder and survive rebuilds.
+
+Postgres runs as its own container (`db`) with a named volume `pgdata`, so Docker manages the permissions. It has no published port and sits in the internal network `db_net`. The one-shot service `migrate` creates the tables with the owner role before the backend starts. The backend only uses the role `ttr_app` (SELECT, INSERT, UPDATE, DELETE). Check it with `GET /debug/status` (`db.ok`, `db.migration`).
+
+**The init script (`docker/postgres/init/01-roles.sh`) only runs when the volume is empty.** Changing a password in `.env` later does not change it in the database. To start over, run `docker compose down -v` (this deletes all data in Postgres).
 
 ---
 
@@ -137,6 +146,14 @@ For testing the app on a phone against your PC, run without Docker:
 ```bash
 npm install
 npm run dev
+```
+
+The backend needs Postgres. Start only the database with the dev override, which publishes it on `127.0.0.1:5432`, apply the migrations and set `DATABASE_URL` and `MIGRATION_DATABASE_URL` in `.env` (see `.env.example`):
+
+```bash
+node scripts/setup-env.mjs
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+npm run migrate
 ```
 
 Set `HOST=0.0.0.0` in `.env` so the backend is reachable in your Wi-Fi. This restarts automatically on file changes. A production build without Docker runs with `npm run start` (builds `dist/` first).

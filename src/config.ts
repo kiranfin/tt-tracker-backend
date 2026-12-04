@@ -158,6 +158,13 @@ export const config = {
         appPackage: process.env.TTTRACKER_APP_PACKAGE?.trim() || "com.kiranfin.tttracker"
     },
 
+    // Postgres (Rolle ttr_app, nur DML). Ohne DATABASE_URL bricht der Start mit einer klaren Meldung ab (server.ts).
+    db: {
+        url: process.env.DATABASE_URL?.trim() ?? "",
+        poolMax: Math.floor(readNumber("DB_POOL_MAX", 10, 1)),
+        statementTimeoutMs: readNumber("DB_STATEMENT_TIMEOUT_MS", 5 * SECOND_MS, 1)
+    },
+
     // Dauerhafte Ablage (SQLite) für abgeschlossene Spielberichte und eingefrorene Gegnerwerte.
     store: {
         enabled: readBoolean("STORE_ENABLED", true),
