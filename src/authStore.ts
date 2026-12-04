@@ -1,20 +1,8 @@
 import crypto from "node:crypto";
-import { checkWritableDirectory, createLock, readJsonFile, writeJsonFile } from "./jsonStore.js";
-
-type StoredUser = {
-    id: string;
-    username: string;
-    email?: string;
-    emailNormalized?: string;
-    passwordHash: string;
-    salt: string;
-    createdAt: string;
-    updatedAt: string;
-};
-
-type UserStoreFile = {
-    users: Record<string, StoredUser>;
-};
+import type { Selectable } from "kysely";
+import { getDb } from "./db/client.js";
+import { guardAccountDb, isUniqueViolation } from "./db/errors.js";
+import type { UsersTable } from "./db/schema.js";
 
 export type PublicAppUser = {
     id: string;
@@ -73,16 +61,6 @@ export class InvalidEmailError extends Error {
 
 export const MIN_PASSWORD_LENGTH = 8;
 
-const USER_STORE_FILE =
-    process.env.TTTRACKER_USER_STORE_FILE ?? "./data/users.json";
-
-// Lesen, ändern, schreiben läuft hintereinander, sonst überschreiben sich zwei gleichzeitige Registrierungen.
-const withStoreLock = createLock();
-
-function nowIso() {
-    return new Date().toISOString();
-}
-
 function normalizeUsername(username: string) {
     return username.trim().toLowerCase();
 }
@@ -125,40 +103,6 @@ function assertValidEmail(email: string) {
     return normalized;
 }
 
-async function readStore(): Promise<UserStoreFile> {
-    const parsed = await readJsonFile<Partial<UserStoreFile>>(USER_STORE_FILE, {});
-
-    return {
-        users: parsed.users ?? {}
-    };
-}
-
-async function writeStore(store: UserStoreFile) {
-    await writeJsonFile(USER_STORE_FILE, store);
-}
-
-/** Für /debug/status und den Start: kann der Server Konten speichern? */
-export async function getAccountStoreStatus() {
-    const directory = await checkWritableDirectory(USER_STORE_FILE);
-    let readable = true;
-    let readReason: string | null = null;
-
-    try {
-        await readStore();
-    } catch (error) {
-        readable = false;
-        readReason = error instanceof Error ? error.message : String(error);
-    }
-
-    return {
-        file: USER_STORE_FILE,
-        writable: directory.ok,
-        writeError: directory.reason,
-        readable,
-        readError: readReason
-    };
-}
-
 function hashPassword(password: string, salt: string) {
     return crypto.scryptSync(password, salt, 64).toString("hex");
 }
@@ -174,7 +118,9 @@ function safeEqualHex(a: string, b: string) {
     return crypto.timingSafeEqual(aBuffer, bBuffer);
 }
 
-function toPublicUser(user: StoredUser): PublicAppUser {
+type UserRow = Selectable<UsersTable>;
+
+function toPublicUser(user: Pick<UserRow, "id" | "username" | "email">): PublicAppUser {
     return {
         id: user.id,
         username: user.username,
@@ -182,15 +128,20 @@ function toPublicUser(user: StoredUser): PublicAppUser {
     };
 }
 
-export function createAppUser(params: {
-    username: string;
-    password: string;
-    email?: string;
-}): Promise<PublicAppUser> {
-    return withStoreLock(() => createAppUserUnlocked(params));
+// Die Eindeutigkeit von Benutzername und E-Mail sichern die Unique Indizes der Datenbank, nicht ein Lock im Prozess.
+function mapUniqueViolation(error: unknown): never {
+    if (isUniqueViolation(error, "users_username_key")) {
+        throw new UsernameAlreadyExistsError();
+    }
+
+    if (isUniqueViolation(error, "users_email_normalized_key")) {
+        throw new EmailAlreadyExistsError();
+    }
+
+    throw error;
 }
 
-async function createAppUserUnlocked(params: {
+export async function createAppUser(params: {
     username: string;
     password: string;
     email?: string;
@@ -198,47 +149,29 @@ async function createAppUserUnlocked(params: {
     const username = assertValidUsername(params.username);
     assertValidPassword(params.password);
 
-    const email =
-        params.email !== undefined ? assertValidEmail(params.email) : undefined;
-
-    const store = await readStore();
-
-    const existing = Object.values(store.users).find(
-        (user) => user.username === username
-    );
-
-    if (existing) {
-        throw new UsernameAlreadyExistsError();
-    }
-
-    if (
-        email &&
-        Object.values(store.users).some(
-            (user) => user.emailNormalized === email
-        )
-    ) {
-        throw new EmailAlreadyExistsError();
-    }
-
-    const id = crypto.randomUUID();
+    const email = params.email !== undefined ? assertValidEmail(params.email) : undefined;
     const salt = crypto.randomBytes(16).toString("hex");
-    const now = nowIso();
 
-    const user: StoredUser = {
-        id,
-        username,
-        ...(email ? { email, emailNormalized: email } : {}),
-        salt,
-        passwordHash: hashPassword(params.password, salt),
-        createdAt: now,
-        updatedAt: now
-    };
+    try {
+        const user = await guardAccountDb(() =>
+            getDb()
+                .insertInto("users")
+                .values({
+                    id: crypto.randomUUID(),
+                    username,
+                    email: email ?? null,
+                    email_normalized: email ?? null,
+                    password_hash: hashPassword(params.password, salt),
+                    salt
+                })
+                .returning(["id", "username", "email"])
+                .executeTakeFirstOrThrow()
+        );
 
-    store.users[id] = user;
-
-    await writeStore(store);
-
-    return toPublicUser(user);
+        return toPublicUser(user);
+    } catch (error) {
+        return mapUniqueViolation(error);
+    }
 }
 
 export async function verifyAppUserLogin(params: {
@@ -246,10 +179,9 @@ export async function verifyAppUserLogin(params: {
     password: string;
 }): Promise<PublicAppUser> {
     const username = normalizeUsername(params.username);
-    const store = await readStore();
 
-    const user = Object.values(store.users).find(
-        (candidate) => candidate.username === username
+    const user = await guardAccountDb(() =>
+        getDb().selectFrom("users").selectAll().where("username", "=", username).executeTakeFirst()
     );
 
     if (!user) {
@@ -258,125 +190,98 @@ export async function verifyAppUserLogin(params: {
 
     const candidateHash = hashPassword(params.password, user.salt);
 
-    if (!safeEqualHex(candidateHash, user.passwordHash)) {
+    if (!safeEqualHex(candidateHash, user.password_hash)) {
         throw new InvalidCredentialsError();
     }
 
     return toPublicUser(user);
 }
 
-export async function findAppUserById(
-    userId: string
-): Promise<PublicAppUser | null> {
-    const store = await readStore();
-    const user = store.users[userId];
+/** Ein Primärschlüssel Zugriff, läuft im preHandler bei jedem Request mit Token. */
+export async function findAppUserById(userId: string): Promise<PublicAppUser | null> {
+    const user = await guardAccountDb(() =>
+        getDb().selectFrom("users").select(["id", "username", "email"]).where("id", "=", userId).executeTakeFirst()
+    );
 
     return user ? toPublicUser(user) : null;
 }
 
-export async function findAppUserByUsername(
-    usernameInput: string
-): Promise<PublicAppUser | null> {
+export async function findAppUserByUsername(usernameInput: string): Promise<PublicAppUser | null> {
     const username = normalizeUsername(usernameInput);
-    const store = await readStore();
 
-    const user = Object.values(store.users).find(
-        (candidate) => candidate.username === username
+    const user = await guardAccountDb(() =>
+        getDb().selectFrom("users").select(["id", "username", "email"]).where("username", "=", username).executeTakeFirst()
     );
 
     return user ? toPublicUser(user) : null;
 }
 
-export async function findAppUserByEmail(
-    emailInput: string
-): Promise<PublicAppUser | null> {
+export async function findAppUserByEmail(emailInput: string): Promise<PublicAppUser | null> {
     const email = normalizeEmail(emailInput);
-    const store = await readStore();
 
-    const user = Object.values(store.users).find(
-        (candidate) => candidate.emailNormalized === email
+    const user = await guardAccountDb(() =>
+        getDb()
+            .selectFrom("users")
+            .select(["id", "username", "email"])
+            .where("email_normalized", "=", email)
+            .executeTakeFirst()
     );
 
     return user ? toPublicUser(user) : null;
 }
 
-export function setAppUserEmail(userId: string, emailInput: string): Promise<PublicAppUser> {
-    return withStoreLock(() => setAppUserEmailUnlocked(userId, emailInput));
-}
-
-async function setAppUserEmailUnlocked(
-    userId: string,
-    emailInput: string
-): Promise<PublicAppUser> {
+export async function setAppUserEmail(userId: string, emailInput: string): Promise<PublicAppUser> {
     const email = assertValidEmail(emailInput);
-    const store = await readStore();
 
-    const user = store.users[userId];
+    try {
+        const user = await guardAccountDb(() =>
+            getDb()
+                .updateTable("users")
+                .set({ email, email_normalized: email, updated_at: new Date() })
+                .where("id", "=", userId)
+                .returning(["id", "username", "email"])
+                .executeTakeFirst()
+        );
 
-    if (!user) {
-        throw new UserNotFoundError();
+        if (!user) {
+            throw new UserNotFoundError();
+        }
+
+        return toPublicUser(user);
+    } catch (error) {
+        return mapUniqueViolation(error);
     }
-
-    const takenByOther = Object.values(store.users).some(
-        (candidate) =>
-            candidate.id !== userId && candidate.emailNormalized === email
-    );
-
-    if (takenByOther) {
-        throw new EmailAlreadyExistsError();
-    }
-
-    user.email = email;
-    user.emailNormalized = email;
-    user.updatedAt = nowIso();
-
-    await writeStore(store);
-
-    return toPublicUser(user);
 }
 
-export function setAppUserPassword(userId: string, newPassword: string): Promise<PublicAppUser> {
-    return withStoreLock(() => setAppUserPasswordUnlocked(userId, newPassword));
-}
-
-async function setAppUserPasswordUnlocked(
-    userId: string,
-    newPassword: string
-): Promise<PublicAppUser> {
+export async function setAppUserPassword(userId: string, newPassword: string): Promise<PublicAppUser> {
     assertValidPassword(newPassword);
 
-    const store = await readStore();
+    const salt = crypto.randomBytes(16).toString("hex");
 
-    const user = store.users[userId];
+    const user = await guardAccountDb(() =>
+        getDb()
+            .updateTable("users")
+            .set({ salt, password_hash: hashPassword(newPassword, salt), updated_at: new Date() })
+            .where("id", "=", userId)
+            .returning(["id", "username", "email"])
+            .executeTakeFirst()
+    );
 
     if (!user) {
         throw new UserNotFoundError();
     }
 
-    user.salt = crypto.randomBytes(16).toString("hex");
-    user.passwordHash = hashPassword(newPassword, user.salt);
-    user.updatedAt = nowIso();
-
-    await writeStore(store);
-
     return toPublicUser(user);
 }
 
-/** Löscht das Konto. Gibt false zurück, wenn es das Konto nicht gibt. */
-export function deleteAppUser(userId: string): Promise<boolean> {
-    return withStoreLock(() => deleteAppUserUnlocked(userId));
-}
+/**
+ * Löscht das Konto. Gibt false zurück, wenn es das Konto nicht gibt. Freigaben (gegebene und erhaltene),
+ * geteilter Stand und Reset Token verschwinden per ON DELETE CASCADE in derselben Anweisung.
+ */
+export async function deleteAppUser(userId: string): Promise<boolean> {
+    const result = await guardAccountDb(() =>
+        getDb().deleteFrom("users").where("id", "=", userId).executeTakeFirst()
+    );
 
-async function deleteAppUserUnlocked(userId: string): Promise<boolean> {
-    const store = await readStore();
-
-    if (!store.users[userId]) {
-        return false;
-    }
-
-    delete store.users[userId];
-
-    await writeStore(store);
-
-    return true;
+    return Number(result.numDeletedRows) > 0;
 }

@@ -102,3 +102,24 @@ export async function guardDb<T>(run: () => Promise<T>): Promise<T> {
         throw error;
     }
 }
+
+/** Die Datenbank mit den Konten ist nicht erreichbar. Die Routen antworten damit 503 ACCOUNT_STORE_UNAVAILABLE. */
+export class AccountStoreUnavailableError extends Error {
+    constructor() {
+        super("Account store is not available");
+        this.name = "AccountStoreUnavailableError";
+    }
+}
+
+/** Wie `guardDb`, nur für Konten und Reset Token (eigener Fehlercode, die App zeigt dazu einen eigenen Text). */
+export async function guardAccountDb<T>(run: () => Promise<T>): Promise<T> {
+    try {
+        return await run();
+    } catch (error) {
+        if (isConnectionError(error)) {
+            throw new AccountStoreUnavailableError();
+        }
+
+        throw error;
+    }
+}

@@ -1,12 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import type { FastifyInstance } from "fastify";
 import { useTestDb } from "./db.js";
 
-let dir: string;
 let app: FastifyInstance;
 let authStore: typeof import("../src/authStore.js");
 let sessions: typeof import("../src/services/grants.js");
@@ -21,10 +17,6 @@ const SCOPES: ("ttr:read" | "ttr_history:read")[] = ["ttr:read", "ttr_history:re
 const PASSWORD = "geheim-123456";
 
 before(async () => {
-    dir = await mkdtemp(join(tmpdir(), "tttracker-account-"));
-
-    process.env.TTTRACKER_USER_STORE_FILE = join(dir, "users.json");
-    process.env.TTTRACKER_PASSWORD_RESET_STORE_FILE = join(dir, "resets.json");
     process.env.TTTRACKER_AUTH_SECRET = "y".repeat(40);
 
     authStore = await import("../src/authStore.js");
@@ -57,19 +49,10 @@ before(async () => {
 
 after(async () => {
     await app.close();
-    await rm(dir, { recursive: true, force: true });
 });
-
-// Konten liegen bis Phase C noch in users.json. Freigaben haben einen Fremdschlüssel auf users in Postgres,
-// deshalb bekommt jedes Konto zusätzlich eine Zeile dort.
-async function addPgUser(id: string) {
-    await getDb().insertInto("users").values({ id, username: `u-${id.replace(/\W/g, "").slice(0, 20)}`, password_hash: "h", salt: "s" }).execute();
-}
 
 async function createUser(username: string) {
     const user = await authStore.createAppUser({ username, password: PASSWORD });
-
-    await addPgUser(user.id);
 
     return { user, accessToken: token.createAccessToken(user) };
 }
@@ -115,6 +98,22 @@ describe("account deletion", () => {
         assert.equal((await sessions.getMyttStatusForUser(owner.user.id)).ownSession, null);
         assert.equal(await authStore.findAppUserById(owner.user.id), null);
 
+        // Direkt in der Datenbank: von dem Konto ist in keiner Tabelle eine Zeile übrig.
+        const id = owner.user.id;
+        const db = getDb();
+        const left = await Promise.all([
+            db.selectFrom("users").select("id").where("id", "=", id).execute(),
+            db.selectFrom("mytt_snapshots").select("user_id").where("user_id", "=", id).execute(),
+            db.selectFrom("password_resets").select("id").where("user_id", "=", id).execute(),
+            db
+                .selectFrom("mytt_grants")
+                .select("id")
+                .where((eb) => eb.or([eb("owner_user_id", "=", id), eb("grantee_user_id", "=", id)]))
+                .execute()
+        ]);
+
+        assert.deepEqual(left.map((rows) => rows.length), [0, 0, 0, 0]);
+
         // Das alte Token gilt nicht mehr, der andere User bleibt.
         const me = await app.inject({
             method: "GET",
@@ -129,10 +128,10 @@ describe("account deletion", () => {
     it("keeps everything when the password is wrong", async () => {
         const user = await createUser("delete-wrong-password");
 
-        await addPgUser("somebody-else");
+        const other = await createUser("somebody-else");
         await sessions.createMyttGrant({
             ownerUserId: user.user.id,
-            granteeUserId: "somebody-else",
+            granteeUserId: other.user.id,
             scopes: SCOPES
         });
 

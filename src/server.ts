@@ -30,7 +30,6 @@ import { authRoutes } from "./routes/authRoutes.js";
 import { passwordResetRoutes } from "./routes/passwordResetRoutes.js";
 import { pageRoutes } from "./routes/pageRoutes.js";
 import { attachOptionalAppUser } from "./authRequest.js";
-import { getAccountStoreStatus } from "./authStore.js";
 import { getRequestContext } from "./requestContext.js";
 import { closeDb, waitForDb } from "./db/client.js";
 import { getDbStatus } from "./db/status.js";
@@ -202,7 +201,6 @@ app.addHook("preSerialization", async (_request, _reply, payload) => {
 app.get("/debug/status", async () => {
     return {
         db: await getDbStatus(),
-        accounts: await getAccountStoreStatus(),
         challenge: getChallengeStatus(),
         backgroundJobs: getBackgroundJobStatus(),
         rateLimit: getRateLimitStatus(),
@@ -248,15 +246,15 @@ try {
     startCanarySchedule();
     startMaintenanceSchedule();
 
-    // Konten und Reset Token liegen in data/. Ist der Ordner nicht beschreibbar (Docker Volume, das einem anderen
-    // Benutzer gehört), scheitern Registrierung und Passwort Reset mit einem Serverfehler. Das soll im Log stehen.
-    void getAccountStoreStatus().then((status) => {
-        if (status.writable && status.readable) {
-            app.log.info("Account store ok");
+    // Konten, Reset Token und Freigaben liegen in Postgres. Fehlen die Tabellen (Migration nicht gelaufen) oder ist die
+    // DB nicht erreichbar, scheitern Registrierung und Freigaben. Das soll gleich beim Start im Log stehen.
+    void getDbStatus().then((status) => {
+        if (status.ok) {
+            app.log.info({ migration: status.migration }, "Database ok");
         } else {
             app.log.error(
-                { accounts: status },
-                "Account store not usable: registration and password reset will fail. In Docker run: sudo chown -R 1000:1000 data logs"
+                { db: status },
+                "Database not usable: accounts and grants will fail. Run the migrate service (docker compose run --rm migrate)"
             );
         }
     });

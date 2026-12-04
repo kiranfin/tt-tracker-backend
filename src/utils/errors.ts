@@ -19,7 +19,7 @@ import {
     SnapshotThrottledError,
     SnapshotTooLargeError
 } from "../snapshotErrors.js";
-import { StoreUnavailableError } from "../db/errors.js";
+import { AccountStoreUnavailableError, StoreUnavailableError } from "../db/errors.js";
 import { InvalidTokenError } from "../authToken.js";
 import {
     InvalidEmailError,
@@ -28,7 +28,6 @@ import {
     PasswordTooShortError,
     UserNotFoundError
 } from "../authStore.js";
-import { AccountStoreError } from "../jsonStore.js";
 
 /** Die Route gibt es nicht mehr, weil die App die Daten jetzt selbst auf dem Gerät holt. */
 export class AppUpdateRequiredError extends Error {
@@ -109,8 +108,8 @@ export function handleApiError(error: unknown, reply: FastifyReply) {
         });
     }
 
-    // Die Konten Datei ist nicht les- oder schreibbar. Das ist ein Serverproblem, die Eingabe ist in Ordnung.
-    if (error instanceof AccountStoreError) {
+    // Die Datenbank mit den Konten ist nicht erreichbar. Das ist ein Serverproblem, die Eingabe ist in Ordnung.
+    if (error instanceof AccountStoreUnavailableError) {
         return reply.code(503).send({
             error: {
                 code: "ACCOUNT_STORE_UNAVAILABLE",

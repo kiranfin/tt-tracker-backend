@@ -77,7 +77,7 @@ services:
       # so the reverse proxy config does not need to change.
       - "127.0.0.1:${PORT:-4001}:4001"
     volumes:
-      # Bis zum Umzug der letzten Dateien (Phase D) noch nötig: users.json, password-resets.json, cache.json.
+      # Bis zum Umzug der letzten Dateien (Phase D) noch nötig: cache.json (Konten und Reset Token liegen in Postgres).
       # The container runs as user "node" (uid 1000). If ./data belongs to someone else, registration and password
       # reset fail with a server error: run `sudo chown -R 1000:1000 data logs` on the host once.
       - ./data:/app/data

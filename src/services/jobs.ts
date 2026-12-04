@@ -1,4 +1,5 @@
 import { writeJsonLog } from "../fileLogger.js";
+import { purgeResetTokens } from "../passwordResetStore.js";
 import { purgeUnsharedSnapshots } from "../store/snapshotStore.js";
 import { purgeOldMeetings } from "../store/meetingStore.js";
 import { purgeOldOpponentRatings } from "../store/opponentRatingStore.js";
@@ -53,14 +54,15 @@ export function whenBackgroundIdle() {
 const MAINTENANCE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Tägliches Aufräumen: alte Spielberichte und Gegnerwerte (länger als zwei Saisons) und Snapshots von Besitzern,
- * die nichts mehr teilen (Freigabe abgelaufen). Jeder Schritt für sich, ein Fehler stoppt die anderen nicht.
+ * Tägliches Aufräumen: alte Spielberichte und Gegnerwerte (länger als zwei Saisons) Snapshots von Besitzern,
+ * die nichts mehr teilen (Freigabe abgelaufen) sowie abgelaufene und benutzte Reset Token. Jeder Schritt für sich, ein Fehler stoppt die anderen nicht.
  */
 export async function runMaintenance(now = Date.now()) {
     const steps: Array<[string, () => Promise<number>]> = [
         ["meetings", () => purgeOldMeetings(now)],
         ["opponentRatings", () => purgeOldOpponentRatings(now)],
-        ["unsharedSnapshots", () => purgeUnsharedSnapshots(now)]
+        ["unsharedSnapshots", () => purgeUnsharedSnapshots(now)],
+        ["resetTokens", () => purgeResetTokens()]
     ];
     const deleted: Record<string, number> = {};
 
