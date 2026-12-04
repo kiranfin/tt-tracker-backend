@@ -243,3 +243,8 @@ App  --GET /api/... (x-tt-relay: 1)-->  Backend: the load runs again and reads t
 - `@fastify/compress` compresses responses over 1 KB with gzip or deflate (no Brotli, React Native's OkHttp only unpacks gzip for sure).
 - `test/liveLoad.test.ts` simulates 30 minutes of live polling with a mocked clock and a fake myTT: relay clients
   cost the server nothing, 5 live matches without relay stay at 30 fetches, other kinds keep loading.
+- Matches someone follows live (notification, Now Bar) or has open in the app are not polled through the server at
+  all: the phone fetches `/api/meeting/:id/live` from myTT itself (`src/api/myttLive.ts` in the app, own IP and quota).
+  Polling a live match every few seconds from the server IP got it challenged (`/verify`) on 2026-12-04.
+- A load over the device relay ignores the `retryAt` pause of a stale entry (`ignoreRetryAt` in `readThrough`): that
+  pause comes from a failed server load (challenge, breaker, budget) and must not keep the phones from loading.

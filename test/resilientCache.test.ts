@@ -17,6 +17,38 @@ function createCache(overrides?: { maxEntries?: number; staleMaxAgeMs?: number }
 }
 
 describe("ResilientCache", () => {
+    it("lets a load over another path skip the pause after a failed load", async () => {
+        const { cache, clock } = createCache();
+
+        await cache.readThrough({ key: "k", ttlMs: 1000, load: async () => "old" });
+        clock.now += 2000;
+
+        // Der Server scheitert (z.B. gesperrt): alter Stand und eine Pause bis zum nächsten Versuch.
+        const failed = await cache.readThrough({
+            key: "k",
+            ttlMs: 1000,
+            load: async () => {
+                throw new Error("blocked");
+            }
+        });
+
+        assert.equal(failed.source, "stale");
+
+        let loads = 0;
+        const load = async () => {
+            loads += 1;
+            return "new";
+        };
+
+        // Während der Pause lädt ein normaler Aufruf nicht, ein Aufruf über das Handy schon.
+        const paused = await cache.readThrough({ key: "k", ttlMs: 1000, load });
+        const relayed = await cache.readThrough({ key: "k", ttlMs: 1000, load, ignoreRetryAt: true });
+
+        assert.equal(paused.source, "stale");
+        assert.equal(relayed.value, "new");
+        assert.equal(loads, 1);
+    });
+
     it("serves a fresh entry without loading again", async () => {
         const { cache } = createCache();
         let loads = 0;

@@ -33,6 +33,9 @@ export type ReadThroughParams<T> = {
     // Ein Eintrag gilt zusätzlich als frisch, solange er höchstens so alt ist (auch nach Ablauf seiner TTL). Für
     // Loads, die der Server selbst bezahlt: dann darf ein Live Stand länger stehen bleiben. maxAgeMs gewinnt.
     minFreshMs?: number;
+    // Der Load läuft über einen anderen Weg als der gescheiterte (Device Relay statt Server IP): die Pause nach dem
+    // Fehlschlag (retryAt) gilt dann nicht, sonst hielte ein gesperrter Server auch die Handys vom Laden ab.
+    ignoreRetryAt?: boolean;
 };
 
 /** Fehler, die keine Quelle als kaputt markieren sollen (duck typed, damit cache nichts aus upstream importiert). */
@@ -128,7 +131,7 @@ export class ResilientCache {
 
         const stale = entry && this.isUsableStale(entry) ? entry : undefined;
 
-        if (stale?.retryAt && now < stale.retryAt) {
+        if (stale?.retryAt && now < stale.retryAt && !params.ignoreRetryAt) {
             this.counters.staleServed += 1;
             return this.toResult<T>(stale.value, "stale", stale.origin, stale.fetchedAt);
         }
