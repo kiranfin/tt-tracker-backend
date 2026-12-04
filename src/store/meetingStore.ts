@@ -1,6 +1,9 @@
+import { getDb } from "../db/client.js";
 import { getFreshMs, MEETING_COMPLETED_FRESH_MS } from "../policies.js";
 import type { MeetingLiveResponse } from "../schemas.js";
-import { getStoreDb } from "./db.js";
+
+// Berichte, die länger als zwei Saisons zurückliegen, braucht keine Schätzung mehr.
+export const MEETING_MAX_AGE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
 
 /**
  * Nur abgeschlossene Berichte kommen in die Ablage: laufende und geplante ändern sich noch.
@@ -14,36 +17,42 @@ export function isStorableMeeting(response: MeetingLiveResponse) {
     );
 }
 
-export function getStoredMeeting(meetingId: string): { value: MeetingLiveResponse; fetchedAt: number } | null {
-    const db = getStoreDb();
+// Die Ablage ist ein Zwischenspeicher: ein Fehler liest sich wie "nicht vorhanden", die Anfrage läuft dann
+// über den Cache und myTischtennis weiter.
 
-    if (!db) {
-        return null;
-    }
-
+export async function getStoredMeeting(
+    meetingId: string
+): Promise<{ value: MeetingLiveResponse; fetchedAt: number } | null> {
     try {
-        const row = db
-            .prepare("SELECT data, fetched_at FROM meetings WHERE meeting_id = ?")
-            .get(meetingId) as { data: string; fetched_at: number } | undefined;
+        const row = await getDb()
+            .selectFrom("meetings")
+            .select(["data", "fetched_at"])
+            .where("meeting_id", "=", meetingId)
+            .executeTakeFirst();
 
-        return row ? { value: JSON.parse(row.data) as MeetingLiveResponse, fetchedAt: row.fetched_at } : null;
+        return row ? { value: row.data as MeetingLiveResponse, fetchedAt: row.fetched_at.getTime() } : null;
     } catch (error) {
         console.warn("Could not read meeting from store", error);
         return null;
     }
 }
 
-export function storeMeeting(meetingId: string, response: MeetingLiveResponse, now = Date.now()) {
-    const db = getStoreDb();
-
-    if (!db || !isStorableMeeting(response)) {
+export async function storeMeeting(meetingId: string, response: MeetingLiveResponse, now = Date.now()) {
+    if (!isStorableMeeting(response)) {
         return false;
     }
 
     try {
-        db.prepare(
-            "INSERT OR REPLACE INTO meetings (meeting_id, data, fetched_at) VALUES (?, ?, ?)"
-        ).run(meetingId, JSON.stringify(response), now);
+        await getDb()
+            .insertInto("meetings")
+            .values({ meeting_id: meetingId, data: JSON.stringify(response), fetched_at: new Date(now) })
+            .onConflict((conflict) =>
+                conflict.column("meeting_id").doUpdateSet((eb) => ({
+                    data: eb.ref("excluded.data"),
+                    fetched_at: eb.ref("excluded.fetched_at")
+                }))
+            )
+            .execute();
 
         return true;
     } catch (error) {
@@ -52,30 +61,50 @@ export function storeMeeting(meetingId: string, response: MeetingLiveResponse, n
     }
 }
 
-export function hasStoredMeeting(meetingId: string) {
-    const db = getStoreDb();
+/** Welche dieser Berichte liegen in der Ablage? Eine Abfrage für alle. */
+export async function getStoredMeetingIds(ids: string[]): Promise<Set<string>> {
+    const found = new Set<string>();
 
-    if (!db) {
-        return false;
+    if (ids.length === 0) {
+        return found;
     }
 
     try {
-        return db.prepare("SELECT 1 FROM meetings WHERE meeting_id = ?").get(meetingId) !== undefined;
+        const rows = await getDb().selectFrom("meetings").select("meeting_id").where("meeting_id", "in", ids).execute();
+
+        for (const row of rows) {
+            found.add(row.meeting_id);
+        }
+    } catch (error) {
+        console.warn("Could not read meetings from store", error);
+    }
+
+    return found;
+}
+
+export async function hasStoredMeeting(meetingId: string) {
+    return (await getStoredMeetingIds([meetingId])).has(meetingId);
+}
+
+export async function countStoredMeetings() {
+    try {
+        const row = await getDb()
+            .selectFrom("meetings")
+            .select((eb) => eb.fn.countAll<string>().as("n"))
+            .executeTakeFirstOrThrow();
+
+        return Number(row.n);
     } catch {
-        return false;
+        return 0;
     }
 }
 
-export function countStoredMeetings() {
-    const db = getStoreDb();
+/** Löscht Berichte, die länger als zwei Saisons zurückliegen. */
+export async function purgeOldMeetings(now = Date.now()): Promise<number> {
+    const result = await getDb()
+        .deleteFrom("meetings")
+        .where("fetched_at", "<", new Date(now - MEETING_MAX_AGE_MS))
+        .executeTakeFirst();
 
-    if (!db) {
-        return 0;
-    }
-
-    try {
-        return (db.prepare("SELECT count(*) AS n FROM meetings").get() as { n: number }).n;
-    } catch {
-        return 0;
-    }
+    return Number(result.numDeletedRows);
 }

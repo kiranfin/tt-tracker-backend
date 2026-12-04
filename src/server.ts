@@ -15,11 +15,10 @@ import { eventRoutes } from "./routes/eventRoutes.js";
 import { adminRoutes } from "./routes/adminRoutes.js";
 import { getLastCanaryReport, startCanarySchedule } from "./canary/runCanary.js";
 import { getMailStatus, verifyMailTransport } from "./mailer.js";
-import { getBackgroundJobStatus } from "./services/jobs.js";
+import { getBackgroundJobStatus, startMaintenanceSchedule, stopMaintenanceSchedule } from "./services/jobs.js";
 import { getDataStatus } from "./services/status.js";
 import { getChallengeStatus, getRateLimitStatus } from "./upstream/rateLimiter.js";
 import { flushCacheToDisk, getCacheStatus, initCachePersistence } from "./cache/index.js";
-import { closeStore, getStoreDb, getStoreStatus } from "./store/db.js";
 import { getUpstreamUsage } from "./upstream/tracker.js";
 import { requestContext, type RequestContext } from "./requestContext.js";
 import { config } from "./config.js";
@@ -52,9 +51,6 @@ try {
 }
 
 await initCachePersistence();
-
-// Ablage beim Start öffnen (räumt dabei alte Berichte auf). Ohne Ablage läuft alles weiter.
-getStoreDb();
 
 const app = Fastify({
     logger: true,
@@ -212,7 +208,6 @@ app.get("/debug/status", async () => {
         rateLimit: getRateLimitStatus(),
         data: getDataStatus(),
         cache: getCacheStatus(),
-        store: getStoreStatus(),
         upstream: getUpstreamUsage(),
         relay: getRelayStatus(),
         canary: getLastCanaryReport(),
@@ -251,6 +246,7 @@ try {
     app.log.info(`Server läuft auf http://${host}:${port}`);
 
     startCanarySchedule();
+    startMaintenanceSchedule();
 
     // Konten und Reset Token liegen in data/. Ist der Ordner nicht beschreibbar (Docker Volume, das einem anderen
     // Benutzer gehört), scheitern Registrierung und Passwort Reset mit einem Serverfehler. Das soll im Log stehen.
@@ -284,10 +280,11 @@ try {
                 process.exit(1);
             }, 20_000).unref();
 
+            stopMaintenanceSchedule();
+
             void app
                 .close()
                 .then(() => flushCacheToDisk())
-                .then(() => closeStore())
                 .then(() => closeDb())
                 .catch((error) => console.error("Fehler beim Beenden", error))
                 .finally(() => process.exit(0));

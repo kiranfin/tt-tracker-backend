@@ -78,3 +78,27 @@ export function describeDbError(error: unknown): string {
 
     return (error instanceof Error ? error.message : String(error)).slice(0, 200);
 }
+
+/** Die Datenbank ist nicht erreichbar. Die Routen antworten damit 503 STORE_UNAVAILABLE. */
+export class StoreUnavailableError extends Error {
+    constructor() {
+        super("Persistent store is not available");
+        this.name = "StoreUnavailableError";
+    }
+}
+
+/**
+ * Führt einen Datenbankzugriff aus und macht aus einem Verbindungsfehler einen StoreUnavailableError.
+ * Alle anderen Fehler (falsche Abfrage, verletzte Constraints) laufen unverändert weiter.
+ */
+export async function guardDb<T>(run: () => Promise<T>): Promise<T> {
+    try {
+        return await run();
+    } catch (error) {
+        if (isConnectionError(error)) {
+            throw new StoreUnavailableError();
+        }
+
+        throw error;
+    }
+}

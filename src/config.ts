@@ -165,15 +165,6 @@ export const config = {
         statementTimeoutMs: readNumber("DB_STATEMENT_TIMEOUT_MS", 5 * SECOND_MS, 1)
     },
 
-    // Dauerhafte Ablage (SQLite) für abgeschlossene Spielberichte und eingefrorene Gegnerwerte.
-    store: {
-        enabled: readBoolean("STORE_ENABLED", true),
-        file:
-            process.env.STORE_FILE === ":memory:"
-                ? ":memory:"
-                : resolve(process.env.STORE_FILE ?? "data/store.db")
-    },
-
     cache: {
         maxEntries: Math.floor(readNumber("CACHE_MAX_ENTRIES", 2000, 1)),
         staleMaxAgeMs: readNumber("CACHE_STALE_MAX_AGE_MS", 7 * DAY_MS),

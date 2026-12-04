@@ -19,7 +19,7 @@ import {
     SnapshotThrottledError,
     SnapshotTooLargeError
 } from "../snapshotErrors.js";
-import { StoreUnavailableError } from "../store/grantStore.js";
+import { StoreUnavailableError } from "../db/errors.js";
 import { InvalidTokenError } from "../authToken.js";
 import {
     InvalidEmailError,

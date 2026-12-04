@@ -1,6 +1,7 @@
 import { deleteAppUser } from "../authStore.js";
 import { deleteResetTokensForUser } from "../passwordResetStore.js";
-import { deleteGrantsForUser, StoreUnavailableError } from "../store/grantStore.js";
+import { StoreUnavailableError } from "../db/errors.js";
+import { deleteGrantsForUser } from "../store/grantStore.js";
 import { deleteSnapshot } from "../store/snapshotStore.js";
 
 /**
@@ -8,10 +9,10 @@ import { deleteSnapshot } from "../store/snapshotStore.js";
  * offene Reset Links und zuletzt das Konto selbst.
  */
 export async function deleteAccount(userId: string): Promise<boolean> {
-    deleteGrantsForUser(userId);
+    await deleteGrantsForUser(userId);
 
     try {
-        deleteSnapshot(userId);
+        await deleteSnapshot(userId);
     } catch (error) {
         // Ohne Ablage gibt es keinen geteilten Stand.
         if (!(error instanceof StoreUnavailableError)) {

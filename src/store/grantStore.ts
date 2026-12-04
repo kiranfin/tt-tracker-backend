@@ -1,8 +1,13 @@
-import type { DatabaseSync } from "node:sqlite";
-import { getStoreDb } from "./db.js";
+import { getDb, type Db } from "../db/client.js";
+import { guardDb, StoreUnavailableError } from "../db/errors.js";
+import type { MyttGrantsTable } from "../db/schema.js";
+import type { Selectable } from "kysely";
+
+export { StoreUnavailableError };
 
 export type MyttScope = "ttr:read" | "ttr_history:read";
 
+// Zeitpunkte gehen als ISO Strings nach außen (so wie die App sie kennt), in der DB sind es timestamptz.
 export type MyttGrant = {
     id: string;
     ownerUserId: string;
@@ -13,98 +18,82 @@ export type MyttGrant = {
     revokedAt?: string | null;
 };
 
-export class StoreUnavailableError extends Error {
-    constructor() {
-        super("Persistent store is not available");
-        this.name = "StoreUnavailableError";
-    }
-}
-
-type GrantRow = {
-    id: string;
-    owner_user_id: string;
-    grantee_user_id: string;
-    scopes: string;
-    expires_at: string | null;
-    created_at: string;
-    revoked_at: string | null;
-};
-
-/** Freigaben liegen in der Ablage (SQLite). Ohne Ablage gibt es keine Freigaben. */
-function requireDb(): DatabaseSync {
-    const db = getStoreDb();
-
-    if (!db) {
-        throw new StoreUnavailableError();
-    }
-
-    return db;
-}
-
-function toGrant(row: GrantRow): MyttGrant {
+function toGrant(row: Selectable<MyttGrantsTable>): MyttGrant {
     return {
         id: row.id,
         ownerUserId: row.owner_user_id,
         granteeUserId: row.grantee_user_id,
-        scopes: JSON.parse(row.scopes) as MyttScope[],
-        expiresAt: row.expires_at,
-        createdAt: row.created_at,
-        revokedAt: row.revoked_at
+        scopes: row.scopes as MyttScope[],
+        expiresAt: row.expires_at ? row.expires_at.toISOString() : null,
+        createdAt: row.created_at.toISOString(),
+        revokedAt: row.revoked_at ? row.revoked_at.toISOString() : null
     };
 }
 
-export function insertGrant(grant: MyttGrant) {
-    requireDb()
-        .prepare(
-            `INSERT INTO mytt_grants
-                (id, owner_user_id, grantee_user_id, scopes, expires_at, created_at, revoked_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(
-            grant.id,
-            grant.ownerUserId,
-            grant.granteeUserId,
-            JSON.stringify(grant.scopes),
-            grant.expiresAt ?? null,
-            grant.createdAt,
-            grant.revokedAt ?? null
-        );
+export function insertGrant(grant: MyttGrant, db: Db = getDb()) {
+    return guardDb(async () => {
+        await db
+            .insertInto("mytt_grants")
+            .values({
+                id: grant.id,
+                owner_user_id: grant.ownerUserId,
+                grantee_user_id: grant.granteeUserId,
+                scopes: grant.scopes,
+                expires_at: grant.expiresAt ?? null,
+                created_at: grant.createdAt,
+                revoked_at: grant.revokedAt ?? null
+            })
+            .execute();
+    });
 }
 
-export function getGrant(id: string): MyttGrant | null {
-    const row = requireDb().prepare("SELECT * FROM mytt_grants WHERE id = ?").get(id) as
-        | GrantRow
-        | undefined;
+export function getGrant(id: string, db: Db = getDb()): Promise<MyttGrant | null> {
+    return guardDb(async () => {
+        const row = await db.selectFrom("mytt_grants").selectAll().where("id", "=", id).executeTakeFirst();
 
-    return row ? toGrant(row) : null;
+        return row ? toGrant(row) : null;
+    });
 }
 
 /** Alle Freigaben eines Besitzers, auch widerrufene. */
-export function listGrantsByOwner(ownerUserId: string): MyttGrant[] {
-    const rows = requireDb()
-        .prepare("SELECT * FROM mytt_grants WHERE owner_user_id = ? ORDER BY created_at")
-        .all(ownerUserId) as GrantRow[];
+export function listGrantsByOwner(ownerUserId: string, db: Db = getDb()): Promise<MyttGrant[]> {
+    return guardDb(async () => {
+        const rows = await db
+            .selectFrom("mytt_grants")
+            .selectAll()
+            .where("owner_user_id", "=", ownerUserId)
+            .orderBy("created_at")
+            .execute();
 
-    return rows.map(toGrant);
+        return rows.map(toGrant);
+    });
 }
 
 /** Alle Freigaben, die ein User erhalten hat, auch widerrufene. */
-export function listGrantsByGrantee(granteeUserId: string): MyttGrant[] {
-    const rows = requireDb()
-        .prepare("SELECT * FROM mytt_grants WHERE grantee_user_id = ? ORDER BY created_at")
-        .all(granteeUserId) as GrantRow[];
+export function listGrantsByGrantee(granteeUserId: string, db: Db = getDb()): Promise<MyttGrant[]> {
+    return guardDb(async () => {
+        const rows = await db
+            .selectFrom("mytt_grants")
+            .selectAll()
+            .where("grantee_user_id", "=", granteeUserId)
+            .orderBy("created_at")
+            .execute();
 
-    return rows.map(toGrant);
+        return rows.map(toGrant);
+    });
 }
 
-/** Löscht alle Freigaben, die ein User gegeben oder erhalten hat. Ohne Ablage gibt es nichts zu löschen. */
-export function deleteGrantsForUser(userId: string): number {
+/** Löscht alle Freigaben, die ein User gegeben oder erhalten hat. Ohne Datenbank gibt es nichts zu löschen. */
+export async function deleteGrantsForUser(userId: string, db: Db = getDb()): Promise<number> {
     try {
-        const result = requireDb()
-            .prepare("DELETE FROM mytt_grants WHERE owner_user_id = ? OR grantee_user_id = ?")
-            .run(userId, userId);
+        const result = await guardDb(() =>
+            db
+                .deleteFrom("mytt_grants")
+                .where((eb) => eb.or([eb("owner_user_id", "=", userId), eb("grantee_user_id", "=", userId)]))
+                .executeTakeFirst()
+        );
 
-        return Number(result.changes);
+        return Number(result.numDeletedRows);
     } catch (error) {
         if (error instanceof StoreUnavailableError) {
             return 0;
@@ -114,39 +103,10 @@ export function deleteGrantsForUser(userId: string): number {
     }
 }
 
-export function markGrantRevoked(id: string, revokedAt: string) {
-    requireDb().prepare("UPDATE mytt_grants SET revoked_at = ? WHERE id = ?").run(revokedAt, id);
-}
-
-/** Übernimmt Freigaben aus der alten JSON Datei. Vorhandene bleiben unverändert (auch widerrufene). */
-export function importLegacyGrants(grants: MyttGrant[]) {
-    const db = requireDb();
-    const statement = db.prepare(
-        `INSERT OR IGNORE INTO mytt_grants
-            (id, owner_user_id, grantee_user_id, scopes, expires_at, created_at, revoked_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-    );
-
-    db.exec("BEGIN");
-
-    try {
-        for (const grant of grants) {
-            statement.run(
-                grant.id,
-                grant.ownerUserId,
-                grant.granteeUserId,
-                JSON.stringify(grant.scopes),
-                grant.expiresAt ?? null,
-                grant.createdAt,
-                grant.revokedAt ?? null
-            );
-        }
-
-        db.exec("COMMIT");
-    } catch (error) {
-        db.exec("ROLLBACK");
-        throw error;
-    }
+export function markGrantRevoked(id: string, revokedAt: string, db: Db = getDb()) {
+    return guardDb(async () => {
+        await db.updateTable("mytt_grants").set({ revoked_at: revokedAt }).where("id", "=", id).execute();
+    });
 }
 
 /** Freigabe, die weder widerrufen noch abgelaufen ist, unabhängig vom Scope. */

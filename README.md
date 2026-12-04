@@ -92,7 +92,7 @@ Node.js and npm are only needed for local development.
    docker compose up -d --build
    ```
 
-The container is published on `127.0.0.1:${PORT}` of the host (default 4001), so it stays behind the reverse proxy. `HOST` from `.env` is ignored inside the container. `data/` (users, sessions, `store.db`, `cache.json`) and `logs/` are mounted from the project folder and survive rebuilds.
+The container is published on `127.0.0.1:${PORT}` of the host (default 4001), so it stays behind the reverse proxy. `HOST` from `.env` is ignored inside the container. `data/` (users, password resets, `cache.json`) and `logs/` are mounted from the project folder and survive rebuilds.
 
 Postgres runs as its own container (`db`) with a named volume `pgdata`, so Docker manages the permissions. It has no published port and sits in the internal network `db_net`. The one-shot service `migrate` creates the tables with the owner role before the backend starts. The backend only uses the role `ttr_app` (SELECT, INSERT, UPDATE, DELETE). Check it with `GET /debug/status` (`db.ok`, `db.migration`).
 

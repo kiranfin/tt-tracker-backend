@@ -16,7 +16,7 @@ export async function snapshotRoutes(app: FastifyInstance) {
             const userId = getRequiredAppUserId(request);
             const body = SnapshotBodySchema.parse(request.body);
 
-            uploadSnapshot(userId, body);
+            await uploadSnapshot(userId, body);
 
             return { ok: true };
         } catch (error) {
@@ -27,7 +27,7 @@ export async function snapshotRoutes(app: FastifyInstance) {
 
     app.delete("/api/me/mytt/snapshots", async (request, reply) => {
         try {
-            removeOwnSnapshot(getRequiredAppUserId(request));
+            await removeOwnSnapshot(getRequiredAppUserId(request));
 
             return { ok: true };
         } catch (error) {

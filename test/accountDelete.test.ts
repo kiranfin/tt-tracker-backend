@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import type { FastifyInstance } from "fastify";
+import { useTestDb } from "./db.js";
 
 let dir: string;
 let app: FastifyInstance;
@@ -13,6 +14,8 @@ let grantStore: typeof import("../src/store/grantStore.js");
 let snapshotStore: typeof import("../src/store/snapshotStore.js");
 let resetStore: typeof import("../src/passwordResetStore.js");
 let token: typeof import("../src/authToken.js");
+
+const getDb = useTestDb();
 
 const SCOPES: ("ttr:read" | "ttr_history:read")[] = ["ttr:read", "ttr_history:read"];
 const PASSWORD = "geheim-123456";
@@ -57,8 +60,16 @@ after(async () => {
     await rm(dir, { recursive: true, force: true });
 });
 
+// Konten liegen bis Phase C noch in users.json. Freigaben haben einen Fremdschlüssel auf users in Postgres,
+// deshalb bekommt jedes Konto zusätzlich eine Zeile dort.
+async function addPgUser(id: string) {
+    await getDb().insertInto("users").values({ id, username: `u-${id.replace(/\W/g, "").slice(0, 20)}`, password_hash: "h", salt: "s" }).execute();
+}
+
 async function createUser(username: string) {
     const user = await authStore.createAppUser({ username, password: PASSWORD });
+
+    await addPgUser(user.id);
 
     return { user, accessToken: token.createAccessToken(user) };
 }
@@ -80,27 +91,27 @@ describe("account deletion", () => {
         // Freigabe als Besitzer und als Empfänger, dazu ein Stand und ein Reset Link.
         await sessions.createMyttGrant({ ownerUserId: owner.user.id, granteeUserId: friend.user.id, scopes: SCOPES });
         await sessions.createMyttGrant({ ownerUserId: friend.user.id, granteeUserId: owner.user.id, scopes: SCOPES });
-        snapshotStore.saveSnapshot({
+        await snapshotStore.saveSnapshot({
             userId: owner.user.id,
             nuid: "1",
             now: Date.now(),
             ttr: { value: { ttr: 1500, error: null }, fetchedAt: Date.now() }
         });
-        assert.ok(snapshotStore.getSnapshotByUser(owner.user.id));
+        assert.ok(await snapshotStore.getSnapshotByUser(owner.user.id));
         await resetStore.createResetToken(owner.user.id);
 
-        assert.equal(grantStore.listGrantsByGrantee(friend.user.id).length, 1);
+        assert.equal((await grantStore.listGrantsByGrantee(friend.user.id)).length, 1);
 
         const response = await deleteMe(owner.accessToken, PASSWORD);
 
         assert.equal(response.statusCode, 200);
         assert.deepEqual(response.json(), { data: { deleted: true } });
 
-        assert.equal(grantStore.listGrantsByOwner(owner.user.id).length, 0);
-        assert.equal(grantStore.listGrantsByGrantee(owner.user.id).length, 0);
-        assert.equal(grantStore.listGrantsByGrantee(friend.user.id).length, 0);
-        assert.equal(grantStore.listGrantsByOwner(friend.user.id).length, 0);
-        assert.equal(snapshotStore.getSnapshotByUser(owner.user.id), null);
+        assert.equal((await grantStore.listGrantsByOwner(owner.user.id)).length, 0);
+        assert.equal((await grantStore.listGrantsByGrantee(owner.user.id)).length, 0);
+        assert.equal((await grantStore.listGrantsByGrantee(friend.user.id)).length, 0);
+        assert.equal((await grantStore.listGrantsByOwner(friend.user.id)).length, 0);
+        assert.equal(await snapshotStore.getSnapshotByUser(owner.user.id), null);
         assert.equal((await sessions.getMyttStatusForUser(owner.user.id)).ownSession, null);
         assert.equal(await authStore.findAppUserById(owner.user.id), null);
 
@@ -118,6 +129,7 @@ describe("account deletion", () => {
     it("keeps everything when the password is wrong", async () => {
         const user = await createUser("delete-wrong-password");
 
+        await addPgUser("somebody-else");
         await sessions.createMyttGrant({
             ownerUserId: user.user.id,
             granteeUserId: "somebody-else",
@@ -129,7 +141,7 @@ describe("account deletion", () => {
         assert.equal(response.statusCode, 401);
         assert.equal(response.json().error.code, "INVALID_CREDENTIALS");
         assert.ok(await authStore.findAppUserById(user.user.id));
-        assert.equal(grantStore.listGrantsByOwner(user.user.id).length, 1);
+        assert.equal((await grantStore.listGrantsByOwner(user.user.id)).length, 1);
     });
 
     it("requires a login", async () => {

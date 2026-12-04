@@ -22,7 +22,8 @@ src/
   mytt/         source layer: fetch, parse, validate with zod. No cache, no session handling
   sources/      fallback helpers (fetchWithFallback, html/ page parsing), plausibility checks
   upstream/     the only way to myTT: queue, rate window, circuit breakers, challenge detection
-  store/        SQLite (finished match reports, opponent ratings)
+  store/        Postgres access (grants, snapshots, finished match reports, opponent ratings)
+  db/           Kysely client, schema types, migrations (schema `ttr`), status
 ```
 
 `test/architecture.test.ts` enforces the rules that are easy to break:
@@ -97,8 +98,11 @@ phone uploads the last data it got from myTT as a snapshot:
 - `GET /api/shared/players/:nuid` returns the snapshot to a receiver whose grant allows it:
   `ttr:read` gives the current rating, `ttr_history:read` the history. Always with `fetchedAt` and the owner name.
 - The snapshot is deleted as soon as the last grant is revoked (and with the account). An expired grant stops
-  serving the snapshot, the upload rules (`NOT_SHARING`) refuse new data.
-- Grants live in SQLite (`store/grantStore.ts`), snapshots in `store/snapshotStore.ts`, the rules in
+  serving the snapshot and the upload rules (`NOT_SHARING`) refuse new data. The daily maintenance job
+  (`services/jobs.ts`) deletes the snapshots of owners who share nothing anymore.
+- An upload runs in one transaction under a row lock on the user (`SELECT ... FOR NO KEY UPDATE`), so two parallel
+  uploads cannot both pass the once per hour limit.
+- Grants live in Postgres (`store/grantStore.ts`), snapshots in `store/snapshotStore.ts`, the rules in
   `services/snapshots.ts`, the grant rules in `services/grants.ts`.
 
 The old server cookie routes are gone. `PUT /api/me/mytt/cookie` and `GET /api/players/:nuid/ttr`,
@@ -168,7 +172,7 @@ Everything that reaches myTT goes through `upstream/fetch.ts`:
 - a redirect to `/verify` (captcha) is a challenge, not a rate limit: both lanes pause for 6 hours, then
   exactly one probe request goes out, every new challenge doubles the pause up to 24 hours
 - the canary runs at most daily and is skipped during a challenge, with an open breaker or a tight budget
-- `/debug/status` shows breaker state, queue, budget, cache, store, background jobs and the challenge state. Under `data` it breaks the cache and the budget down per data kind: entries, fresh and stale count, age, the next refresh and how many upstream requests the kind caused in the last 30 minutes (interactive and background). `services/read.ts` tags every load with its kind (`upstream/dataKind.ts`) for that
+- `/debug/status` shows breaker state, queue, budget, cache, db (status, latency, migration, row counts), background jobs and the challenge state. Under `data` it breaks the cache and the budget down per data kind: entries, fresh and stale count, age, the next refresh and how many upstream requests the kind caused in the last 30 minutes (interactive and background). `services/read.ts` tags every load with its kind (`upstream/dataKind.ts`) for that
 - `/debug/status` shows `serverLimit` and `serverUsed` per capped kind (`data.kinds.MEETING`) and `budget.byKind`
 - `/debug/status` also shows `relay` (served, misses, accepted, rejected and duplicate uploads, inbox entries, tickets)
 - the request log (`logs/requests.jsonl`) rotates at 20 MB, three old files are kept

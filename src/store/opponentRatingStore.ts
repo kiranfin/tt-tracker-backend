@@ -1,29 +1,48 @@
-import { getStoreDb } from "./db.js";
+import { getDb } from "../db/client.js";
+import { MEETING_MAX_AGE_MS } from "./meetingStore.js";
 
 export type OpponentRatingKey = { meetingId: string; personId: string };
 export type OpponentRatingRow = OpponentRatingKey & { ttr: number; ratedAt?: number };
 
 const keyOf = (key: OpponentRatingKey) => `${key.meetingId}:${key.personId}`;
 
-/** Gespeicherte Gegnerwerte, Schlüssel "meetingId:personId". Fehlende Einträge fehlen in der Map. */
-export function getOpponentRatings(keys: OpponentRatingKey[]) {
-    const result = new Map<string, number>();
-    const db = getStoreDb();
+// Postgres erlaubt 65535 Parameter pro Abfrage, jede Zeile braucht bis zu 4.
+const CHUNK = 500;
 
-    if (!db || keys.length === 0) {
+function chunks<T>(items: T[]) {
+    const result: T[][] = [];
+
+    for (let index = 0; index < items.length; index += CHUNK) {
+        result.push(items.slice(index, index + CHUNK));
+    }
+
+    return result;
+}
+
+/** Gespeicherte Gegnerwerte, Schlüssel "meetingId:personId". Fehlende Einträge fehlen in der Map. */
+export async function getOpponentRatings(keys: OpponentRatingKey[]) {
+    const result = new Map<string, number>();
+
+    if (keys.length === 0) {
         return result;
     }
 
     try {
-        const statement = db.prepare(
-            "SELECT ttr FROM opponent_ratings WHERE meeting_id = ? AND person_id = ?"
-        );
+        for (const part of chunks(keys)) {
+            const rows = await getDb()
+                .selectFrom("opponent_ratings")
+                .select(["meeting_id", "person_id", "ttr"])
+                .where((eb) =>
+                    eb(
+                        eb.refTuple("meeting_id", "person_id"),
+                        "in",
+                        part.map((key) => eb.tuple(key.meetingId, key.personId))
+                    )
+                )
+                .execute();
 
-        for (const key of keys) {
-            const row = statement.get(key.meetingId, key.personId) as { ttr: number } | undefined;
-
-            if (row) {
-                result.set(keyOf(key), row.ttr);
+            for (const row of rows) {
+                result.set(keyOf({ meetingId: row.meeting_id, personId: row.person_id }), row.ttr);
             }
         }
     } catch (error) {
@@ -34,33 +53,41 @@ export function getOpponentRatings(keys: OpponentRatingKey[]) {
 }
 
 /** Speichert Gegnerwerte. Ein vorhandener Wert wird nie überschrieben: der erste Stand gilt. */
-export function saveOpponentRatings(rows: OpponentRatingRow[], now = Date.now()) {
-    const db = getStoreDb();
-
-    if (!db || rows.length === 0) {
+export async function saveOpponentRatings(rows: OpponentRatingRow[], now = Date.now()) {
+    if (rows.length === 0) {
         return;
     }
 
     try {
-        const statement = db.prepare(
-            "INSERT OR IGNORE INTO opponent_ratings (meeting_id, person_id, ttr, rated_at) VALUES (?, ?, ?, ?)"
-        );
-
-        db.exec("BEGIN");
-
-        try {
-            for (const row of rows) {
-                statement.run(row.meetingId, row.personId, Math.round(row.ttr), row.ratedAt ?? now);
+        await getDb().transaction().execute(async (trx) => {
+            for (const part of chunks(rows)) {
+                await trx
+                    .insertInto("opponent_ratings")
+                    .values(
+                        part.map((row) => ({
+                            meeting_id: row.meetingId,
+                            person_id: row.personId,
+                            ttr: Math.round(row.ttr),
+                            rated_at: new Date(row.ratedAt ?? now)
+                        }))
+                    )
+                    .onConflict((conflict) => conflict.columns(["meeting_id", "person_id"]).doNothing())
+                    .execute();
             }
-
-            db.exec("COMMIT");
-        } catch (error) {
-            db.exec("ROLLBACK");
-            throw error;
-        }
+        });
     } catch (error) {
         console.warn("Could not write opponent ratings to store", error);
     }
+}
+
+/** Löscht Gegnerwerte, die länger als zwei Saisons zurückliegen. */
+export async function purgeOldOpponentRatings(now = Date.now()): Promise<number> {
+    const result = await getDb()
+        .deleteFrom("opponent_ratings")
+        .where("rated_at", "<", new Date(now - MEETING_MAX_AGE_MS))
+        .executeTakeFirst();
+
+    return Number(result.numDeletedRows);
 }
 
 export { keyOf as opponentRatingKey };

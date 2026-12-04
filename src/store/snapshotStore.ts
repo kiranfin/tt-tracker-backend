@@ -1,5 +1,7 @@
-import { getStoreDb } from "./db.js";
-import { StoreUnavailableError } from "./grantStore.js";
+import { sql } from "kysely";
+
+import { getDb, type Db } from "../db/client.js";
+import { guardDb } from "../db/errors.js";
 
 export type SnapshotRow = {
     userId: string;
@@ -15,86 +17,125 @@ export type SnapshotRow = {
 type Row = {
     user_id: string;
     nuid: string;
-    ttr: string | null;
-    ttr_fetched_at: number | null;
-    history: string | null;
-    history_fetched_at: number | null;
-    last_upload_at: number;
+    ttr: unknown | null;
+    ttr_fetched_at: Date | null;
+    history: unknown | null;
+    history_fetched_at: Date | null;
+    last_upload_at: Date;
 };
-
-function requireDb() {
-    const db = getStoreDb();
-
-    if (!db) {
-        throw new StoreUnavailableError();
-    }
-
-    return db;
-}
 
 function toRow(row: Row): SnapshotRow {
     return {
         userId: row.user_id,
         nuid: row.nuid,
-        ttr: row.ttr === null ? null : JSON.parse(row.ttr),
-        ttrFetchedAt: row.ttr_fetched_at,
-        history: row.history === null ? null : JSON.parse(row.history),
-        historyFetchedAt: row.history_fetched_at,
-        lastUploadAt: row.last_upload_at
+        ttr: row.ttr ?? null,
+        ttrFetchedAt: row.ttr_fetched_at ? row.ttr_fetched_at.getTime() : null,
+        history: row.history ?? null,
+        historyFetchedAt: row.history_fetched_at ? row.history_fetched_at.getTime() : null,
+        lastUploadAt: row.last_upload_at.getTime()
     };
 }
 
-export function getSnapshotByUser(userId: string): SnapshotRow | null {
-    const row = requireDb().prepare("SELECT * FROM mytt_snapshots WHERE user_id = ?").get(userId) as
-        | Row
-        | undefined;
+export function getSnapshotByUser(userId: string, db: Db = getDb()): Promise<SnapshotRow | null> {
+    return guardDb(async () => {
+        const row = await db.selectFrom("mytt_snapshots").selectAll().where("user_id", "=", userId).executeTakeFirst();
 
-    return row ? toRow(row) : null;
+        return row ? toRow(row as Row) : null;
+    });
 }
 
 /** Snapshots, die zu dieser Spieler ID hochgeladen wurden (normalerweise einer), neueste zuerst. */
-export function listSnapshotsByNuid(nuid: string): SnapshotRow[] {
-    const rows = requireDb()
-        .prepare("SELECT * FROM mytt_snapshots WHERE nuid = ? ORDER BY last_upload_at DESC")
-        .all(nuid) as Row[];
+export function listSnapshotsByNuid(nuid: string, db: Db = getDb()): Promise<SnapshotRow[]> {
+    return guardDb(async () => {
+        const rows = await db
+            .selectFrom("mytt_snapshots")
+            .selectAll()
+            .where("nuid", "=", nuid)
+            .orderBy("last_upload_at", "desc")
+            .execute();
 
-    return rows.map(toRow);
+        return rows.map((row) => toRow(row as Row));
+    });
 }
 
 /**
- * Speichert den Snapshot eines Users. Nur die mitgeschickten Teile ändern sich, ein anderer Teil bleibt,
- * solange die Spieler ID gleich ist. Bei einer neuen Spieler ID beginnt der Snapshot von vorn.
+ * Sperrt die Zeile des Users bis zum Ende der Transaktion. Zwei gleichzeitige Uploads desselben Users laufen
+ * danach hintereinander, auch beim allerersten Upload, wenn es noch keine Snapshot Zeile zum Sperren gibt.
+ * NO KEY UPDATE, damit Freigaben für diesen User (Fremdschlüssel) nicht warten müssen.
  */
-export function saveSnapshot(params: {
-    userId: string;
-    nuid: string;
-    ttr?: { value: unknown; fetchedAt: number };
-    history?: { value: unknown; fetchedAt: number };
-    now: number;
-}) {
-    const db = requireDb();
-    const existing = getSnapshotByUser(params.userId);
-    const keep = existing && existing.nuid === params.nuid ? existing : null;
-
-    const ttr = params.ttr
-        ? { json: JSON.stringify(params.ttr.value), at: params.ttr.fetchedAt }
-        : keep?.ttr != null
-            ? { json: JSON.stringify(keep.ttr), at: keep.ttrFetchedAt }
-            : { json: null, at: null };
-
-    const history = params.history
-        ? { json: JSON.stringify(params.history.value), at: params.history.fetchedAt }
-        : keep?.history != null
-            ? { json: JSON.stringify(keep.history), at: keep.historyFetchedAt }
-            : { json: null, at: null };
-
-    db.prepare(
-        `INSERT OR REPLACE INTO mytt_snapshots
-            (user_id, nuid, ttr, ttr_fetched_at, history, history_fetched_at, last_upload_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(params.userId, params.nuid, ttr.json, ttr.at, history.json, history.at, params.now);
+export async function lockUserRow(userId: string, db: Db) {
+    await guardDb(() => db.selectFrom("users").select("id").where("id", "=", userId).forNoKeyUpdate().execute());
 }
 
-export function deleteSnapshot(userId: string) {
-    requireDb().prepare("DELETE FROM mytt_snapshots WHERE user_id = ?").run(userId);
+/**
+ * Speichert den Snapshot eines Users in einer einzigen Anweisung. Nur die mitgeschickten Teile ändern sich,
+ * ein anderer Teil bleibt, solange die Spieler ID gleich ist. Bei einer neuen Spieler ID beginnt der Snapshot
+ * von vorn.
+ */
+export function saveSnapshot(
+    params: {
+        userId: string;
+        nuid: string;
+        ttr?: { value: unknown; fetchedAt: number };
+        history?: { value: unknown; fetchedAt: number };
+        now: number;
+    },
+    db: Db = getDb()
+) {
+    return guardDb(async () => {
+        await db
+            .insertInto("mytt_snapshots")
+            .values({
+                user_id: params.userId,
+                nuid: params.nuid,
+                ttr: params.ttr ? JSON.stringify(params.ttr.value) : null,
+                ttr_fetched_at: params.ttr ? new Date(params.ttr.fetchedAt) : null,
+                history: params.history ? JSON.stringify(params.history.value) : null,
+                history_fetched_at: params.history ? new Date(params.history.fetchedAt) : null,
+                last_upload_at: new Date(params.now)
+            })
+            .onConflict((conflict) =>
+                conflict.column("user_id").doUpdateSet({
+                    nuid: sql`excluded.nuid`,
+                    // Neu mitgeschickt: ersetzen. Sonst behalten, aber nur bei gleicher Spieler ID.
+                    ttr: sql`CASE WHEN excluded.ttr IS NOT NULL THEN excluded.ttr
+                                  WHEN ttr.mytt_snapshots.nuid = excluded.nuid THEN ttr.mytt_snapshots.ttr END`,
+                    ttr_fetched_at: sql`CASE WHEN excluded.ttr IS NOT NULL THEN excluded.ttr_fetched_at
+                                             WHEN ttr.mytt_snapshots.nuid = excluded.nuid THEN ttr.mytt_snapshots.ttr_fetched_at END`,
+                    history: sql`CASE WHEN excluded.history IS NOT NULL THEN excluded.history
+                                      WHEN ttr.mytt_snapshots.nuid = excluded.nuid THEN ttr.mytt_snapshots.history END`,
+                    history_fetched_at: sql`CASE WHEN excluded.history IS NOT NULL THEN excluded.history_fetched_at
+                                                 WHEN ttr.mytt_snapshots.nuid = excluded.nuid THEN ttr.mytt_snapshots.history_fetched_at END`,
+                    last_upload_at: sql`excluded.last_upload_at`
+                })
+            )
+            .execute();
+    });
+}
+
+export function deleteSnapshot(userId: string, db: Db = getDb()) {
+    return guardDb(async () => {
+        await db.deleteFrom("mytt_snapshots").where("user_id", "=", userId).execute();
+    });
+}
+
+/**
+ * Löscht Snapshots von Besitzern, die gerade nichts mehr teilen (alle Freigaben widerrufen oder abgelaufen).
+ * Widerruf und Konto Löschen erledigen das sofort, dies fängt den Ablauf einer Freigabe auf.
+ */
+export function purgeUnsharedSnapshots(now = Date.now(), db: Db = getDb()): Promise<number> {
+    return guardDb(async () => {
+        const result = await db
+            .deleteFrom("mytt_snapshots")
+            .where("user_id", "not in", (eb) =>
+                eb
+                    .selectFrom("mytt_grants")
+                    .select("owner_user_id")
+                    .where("revoked_at", "is", null)
+                    .where((inner) => inner.or([inner("expires_at", "is", null), inner("expires_at", ">", new Date(now))]))
+            )
+            .executeTakeFirst();
+
+        return Number(result.numDeletedRows);
+    });
 }

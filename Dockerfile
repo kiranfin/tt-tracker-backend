@@ -1,6 +1,5 @@
 # syntax=docker/dockerfile:1
 
-# Node 22.13+ is required: node:sqlite (src/store/db.ts) is unflagged from there on.
 ARG NODE_VERSION=22-alpine
 
 # ---- Build: compile TypeScript to dist/ ----
@@ -24,7 +23,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/dist ./dist
 
-# Relative store/log paths (data/*.json, data/store.db, logs/requests.jsonl) resolve against /app.
+# Relative store/log paths (data/*.json, data/cache.json, logs/requests.jsonl) resolve against /app.
 # Both folders are mounted as volumes in docker-compose.yml.
 RUN mkdir -p data logs && chown -R node:node data logs
 USER node

@@ -22,8 +22,8 @@ function nowIso() {
 }
 
 export async function getMyttStatusForUser(userId: string) {
-    const grantsGiven = listGrantsByOwner(userId).filter((grant) => !grant.revokedAt);
-    const grantsReceived = listGrantsByGrantee(userId).filter((grant) => !grant.revokedAt);
+    const grantsGiven = (await listGrantsByOwner(userId)).filter((grant) => !grant.revokedAt);
+    const grantsReceived = (await listGrantsByGrantee(userId)).filter((grant) => !grant.revokedAt);
 
     return {
         userId,
@@ -64,7 +64,7 @@ export async function createMyttGrant(params: {
         revokedAt: null
     };
 
-    insertGrant(grant);
+    await insertGrant(grant);
 
     return grant;
 }
@@ -73,22 +73,22 @@ export async function revokeMyttGrant(params: {
     ownerUserId: string;
     grantId: string;
 }) {
-    const grant = getGrant(params.grantId);
+    const grant = await getGrant(params.grantId);
 
     if (!grant || grant.ownerUserId !== params.ownerUserId) {
         return false;
     }
 
-    markGrantRevoked(grant.id, nowIso());
+    await markGrantRevoked(grant.id, nowIso());
 
     // Geteilt wird nur, solange eine Freigabe lebt: danach verschwindet auch der Snapshot vom Server.
-    if (!listGrantsByOwner(params.ownerUserId).some((entry) => isGrantLive(entry))) {
-        deleteSnapshot(params.ownerUserId);
+    if (!(await listGrantsByOwner(params.ownerUserId)).some((entry) => isGrantLive(entry))) {
+        await deleteSnapshot(params.ownerUserId);
     }
 
     return true;
 }
 
 export async function listMyttGrantsForOwner(ownerUserId: string) {
-    return listGrantsByOwner(ownerUserId).filter((grant) => !grant.revokedAt);
+    return (await listGrantsByOwner(ownerUserId)).filter((grant) => !grant.revokedAt);
 }

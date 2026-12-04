@@ -1,4 +1,7 @@
 import { writeJsonLog } from "../fileLogger.js";
+import { purgeUnsharedSnapshots } from "../store/snapshotStore.js";
+import { purgeOldMeetings } from "../store/meetingStore.js";
+import { purgeOldOpponentRatings } from "../store/opponentRatingStore.js";
 import { runInBackground } from "../upstream/priority.js";
 import { canRunBackgroundWork } from "../upstream/rateLimiter.js";
 
@@ -45,4 +48,54 @@ export function getBackgroundJobStatus() {
 /** Wartet, bis alle bisher eingeplanten Jobs durch sind (Tests). */
 export function whenBackgroundIdle() {
     return chain;
+}
+
+const MAINTENANCE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Tägliches Aufräumen: alte Spielberichte und Gegnerwerte (länger als zwei Saisons) und Snapshots von Besitzern,
+ * die nichts mehr teilen (Freigabe abgelaufen). Jeder Schritt für sich, ein Fehler stoppt die anderen nicht.
+ */
+export async function runMaintenance(now = Date.now()) {
+    const steps: Array<[string, () => Promise<number>]> = [
+        ["meetings", () => purgeOldMeetings(now)],
+        ["opponentRatings", () => purgeOldOpponentRatings(now)],
+        ["unsharedSnapshots", () => purgeUnsharedSnapshots(now)]
+    ];
+    const deleted: Record<string, number> = {};
+
+    for (const [name, run] of steps) {
+        try {
+            deleted[name] = await run();
+        } catch (error) {
+            void writeJsonLog("maintenance_failed", {
+                step: name,
+                errorName: error instanceof Error ? error.name : "UnknownError",
+                errorMessage: error instanceof Error ? error.message : "Unknown error"
+            });
+        }
+    }
+
+    return deleted;
+}
+
+let maintenanceTimer: NodeJS.Timeout | null = null;
+
+/** Läuft einmal sofort und dann alle 24 Stunden. Der Timer hält den Prozess nicht am Leben. */
+export function startMaintenanceSchedule() {
+    if (maintenanceTimer) {
+        return;
+    }
+
+    void runMaintenance();
+
+    maintenanceTimer = setInterval(() => void runMaintenance(), MAINTENANCE_INTERVAL_MS);
+    maintenanceTimer.unref();
+}
+
+export function stopMaintenanceSchedule() {
+    if (maintenanceTimer) {
+        clearInterval(maintenanceTimer);
+        maintenanceTimer = null;
+    }
 }

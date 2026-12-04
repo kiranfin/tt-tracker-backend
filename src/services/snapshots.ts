@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { findAppUserById } from "../authStore.js";
+import { getDb } from "../db/client.js";
+import { guardDb } from "../db/errors.js";
 import { PlayerTtrHistoryResponseSchema, PlayerTtrResponseSchema } from "../schemas.js";
 import {
     SharedPlayerNotFoundError,
@@ -20,6 +22,7 @@ import {
     deleteSnapshot,
     getSnapshotByUser,
     listSnapshotsByNuid,
+    lockUserRow,
     saveSnapshot
 } from "../store/snapshotStore.js";
 import { normalizeNuid } from "../utils/nuid.js";
@@ -95,72 +98,86 @@ function playerIdOf(nuid: string) {
  * Speichert den Snapshot des Besitzers. Geprüft werden Schema, Größe, Alter, dass es überhaupt Empfänger
  * gibt, die Spieler ID und das Limit von einem Upload pro Stunde (eine neue Freigabe hebt es auf, damit
  * der Empfänger nicht eine Stunde warten muss).
+ *
+ * Prüfung und Schreiben laufen in einer Transaktion unter einer Sperre auf der Zeile des Users. Zwei gleichzeitige
+ * Uploads sehen so nie beide "noch nichts hochgeladen": der zweite wird gedrosselt.
  */
-export function uploadSnapshot(userId: string, body: SnapshotBody, now = Date.now()) {
+export async function uploadSnapshot(userId: string, body: SnapshotBody, now = Date.now()) {
     if (JSON.stringify(body).length > SNAPSHOT_MAX_CHARS) {
         throw new SnapshotTooLargeError();
     }
 
-    const grants = listGrantsByOwner(userId);
+    await guardDb(() =>
+        getDb()
+            .transaction()
+            .execute(async (trx) => {
+                await lockUserRow(userId, trx);
 
-    if (!grants.some((grant) => isGrantLive(grant, now))) {
-        throw new SnapshotNotSharingError();
-    }
+                const grants = await listGrantsByOwner(userId, trx);
 
-    if (body.ttr && hasError(body.ttr.data)) {
-        throw new SnapshotInvalidError("ttr enthält einen Fehler");
-    }
+                if (!grants.some((grant) => isGrantLive(grant, now))) {
+                    throw new SnapshotNotSharingError();
+                }
 
-    if (body.ttrHistory) {
-        const history = body.ttrHistory.data;
+                if (body.ttr && hasError(body.ttr.data)) {
+                    throw new SnapshotInvalidError("ttr enthält einen Fehler");
+                }
 
-        if (hasError(history)) {
-            throw new SnapshotInvalidError("ttrHistory enthält einen Fehler");
-        }
+                if (body.ttrHistory) {
+                    const history = body.ttrHistory.data;
 
-        if (history.event.length > MAX_HISTORY_EVENTS) {
-            throw new SnapshotTooLargeError();
-        }
+                    if (hasError(history)) {
+                        throw new SnapshotInvalidError("ttrHistory enthält einen Fehler");
+                    }
 
-        // Gehört der Verlauf erkennbar zu einem anderen Spieler, wird er nicht angenommen.
-        if (history.person_id && playerIdOf(normalizeNuid(history.person_id)) !== playerIdOf(body.nuid)) {
-            throw new SnapshotInvalidError("person_id passt nicht zur Spieler ID");
-        }
-    }
+                    if (history.event.length > MAX_HISTORY_EVENTS) {
+                        throw new SnapshotTooLargeError();
+                    }
 
-    const ttrAt = body.ttr ? toTimestamp(body.ttr.fetchedAt, now) : null;
-    const historyAt = body.ttrHistory ? toTimestamp(body.ttrHistory.fetchedAt, now) : null;
+                    // Gehört der Verlauf erkennbar zu einem anderen Spieler, wird er nicht angenommen.
+                    if (history.person_id && playerIdOf(normalizeNuid(history.person_id)) !== playerIdOf(body.nuid)) {
+                        throw new SnapshotInvalidError("person_id passt nicht zur Spieler ID");
+                    }
+                }
 
-    const existing = getSnapshotByUser(userId);
+                const ttrAt = body.ttr ? toTimestamp(body.ttr.fetchedAt, now) : null;
+                const historyAt = body.ttrHistory ? toTimestamp(body.ttrHistory.fetchedAt, now) : null;
 
-    if (existing && existing.nuid !== body.nuid && !body.replacePlayer) {
-        throw new SnapshotPlayerMismatchError(existing.nuid);
-    }
+                const existing = await getSnapshotByUser(userId, trx);
 
-    if (existing) {
-        const sinceUpload = now - existing.lastUploadAt;
-        const newGrant = grants.some((grant) => Date.parse(grant.createdAt) > existing.lastUploadAt);
+                if (existing && existing.nuid !== body.nuid && !body.replacePlayer) {
+                    throw new SnapshotPlayerMismatchError(existing.nuid);
+                }
 
-        if (sinceUpload < SNAPSHOT_MIN_INTERVAL_MS && !newGrant) {
-            throw new SnapshotThrottledError(SNAPSHOT_MIN_INTERVAL_MS - sinceUpload);
-        }
-    }
+                if (existing) {
+                    const sinceUpload = now - existing.lastUploadAt;
+                    const newGrant = grants.some((grant) => Date.parse(grant.createdAt) > existing.lastUploadAt);
 
-    saveSnapshot({
-        userId,
-        nuid: body.nuid,
-        ttr: body.ttr && ttrAt !== null ? { value: body.ttr.data, fetchedAt: ttrAt } : undefined,
-        history:
-            body.ttrHistory && historyAt !== null
-                ? { value: body.ttrHistory.data, fetchedAt: historyAt }
-                : undefined,
-        now
-    });
+                    if (sinceUpload < SNAPSHOT_MIN_INTERVAL_MS && !newGrant) {
+                        throw new SnapshotThrottledError(SNAPSHOT_MIN_INTERVAL_MS - sinceUpload);
+                    }
+                }
+
+                await saveSnapshot(
+                    {
+                        userId,
+                        nuid: body.nuid,
+                        ttr: body.ttr && ttrAt !== null ? { value: body.ttr.data, fetchedAt: ttrAt } : undefined,
+                        history:
+                            body.ttrHistory && historyAt !== null
+                                ? { value: body.ttrHistory.data, fetchedAt: historyAt }
+                                : undefined,
+                        now
+                    },
+                    trx
+                );
+            })
+    );
 }
 
 /** Der Besitzer beendet das Teilen der Daten, ohne Freigaben zu widerrufen. */
 export function removeOwnSnapshot(userId: string) {
-    deleteSnapshot(userId);
+    return deleteSnapshot(userId);
 }
 
 export type SharedPlayer = {
@@ -182,9 +199,9 @@ export async function getSharedPlayer(
     now = Date.now()
 ): Promise<{ value: SharedPlayer; meta: ResponseMeta }> {
     const nuid = normalizeNuid(rawNuid);
-    const received = listGrantsByGrantee(requesterUserId).filter((grant) => isGrantLive(grant, now));
+    const received = (await listGrantsByGrantee(requesterUserId)).filter((grant) => isGrantLive(grant, now));
 
-    for (const snapshot of listSnapshotsByNuid(nuid)) {
+    for (const snapshot of await listSnapshotsByNuid(nuid)) {
         if (snapshot.userId === requesterUserId) {
             continue;
         }
