@@ -149,6 +149,15 @@ export const config = {
         email: process.env.TTTRACKER_CONTACT_EMAIL?.trim() || undefined
     },
 
+    // Teilen mit Link: die Seiten unter /s/... führen in die App (Schema, Paket) oder zum Store.
+    share: {
+        playStoreUrl:
+            process.env.TTTRACKER_PLAY_STORE_URL?.trim() ||
+            "https://play.google.com/store/apps/details?id=com.kiranfin.tttracker",
+        appScheme: process.env.TTTRACKER_APP_SCHEME?.trim() || "tttracker",
+        appPackage: process.env.TTTRACKER_APP_PACKAGE?.trim() || "com.kiranfin.tttracker"
+    },
+
     // Dauerhafte Ablage (SQLite) für abgeschlossene Spielberichte und eingefrorene Gegnerwerte.
     store: {
         enabled: readBoolean("STORE_ENABLED", true),
