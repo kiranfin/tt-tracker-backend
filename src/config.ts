@@ -144,6 +144,11 @@ export const config = {
         alertEmail: process.env.TTTRACKER_ALERT_EMAIL?.trim() || undefined
     },
 
+    // Kontakt für die öffentlichen Seiten (z.B. Hinweis zum Löschen des Kontos). Ohne Wert steht ein Platzhalter da.
+    contact: {
+        email: process.env.TTTRACKER_CONTACT_EMAIL?.trim() || undefined
+    },
+
     // Dauerhafte Ablage (SQLite) für abgeschlossene Spielberichte und eingefrorene Gegnerwerte.
     store: {
         enabled: readBoolean("STORE_ENABLED", true),

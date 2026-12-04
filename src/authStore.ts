@@ -317,3 +317,18 @@ export async function setAppUserPassword(
 
     return toPublicUser(user);
 }
+
+/** Löscht das Konto. Gibt false zurück, wenn es das Konto nicht gibt. */
+export async function deleteAppUser(userId: string): Promise<boolean> {
+    const store = await readStore();
+
+    if (!store.users[userId]) {
+        return false;
+    }
+
+    delete store.users[userId];
+
+    await writeStore(store);
+
+    return true;
+}

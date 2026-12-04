@@ -134,3 +134,20 @@ export async function consumeResetToken(rawToken: string): Promise<string> {
 
     return record.userId;
 }
+
+/** Removes all reset tokens of a user (used when the account is deleted). */
+export async function deleteResetTokensForUser(userId: string): Promise<void> {
+    const store = await readStore();
+    let changed = false;
+
+    for (const [id, record] of Object.entries(store.tokens)) {
+        if (record.userId === userId) {
+            delete store.tokens[id];
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        await writeStore(store);
+    }
+}

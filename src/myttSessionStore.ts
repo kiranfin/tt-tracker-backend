@@ -254,6 +254,27 @@ export async function deleteMyttCookieForUser(ownerUserId: string) {
     await writeStore(store);
 }
 
+/**
+ * Entfernt alle Spuren eines Users aus der Sitzungsdatei: den Cookie und noch nicht übernommene Freigaben der
+ * alten Datei. Muss vor dem Löschen der Freigaben in der Ablage laufen, denn beim Lesen werden alte Freigaben
+ * wieder in die Ablage übernommen.
+ */
+export async function deleteMyttDataForUser(userId: string) {
+    const store = await readStore();
+
+    delete store.sessions[userId];
+
+    if (store.legacyGrants) {
+        for (const [id, grant] of Object.entries(store.legacyGrants)) {
+            if (grant.ownerUserId === userId || grant.granteeUserId === userId) {
+                delete store.legacyGrants[id];
+            }
+        }
+    }
+
+    await writeStore(store);
+}
+
 export async function markMyttSessionExpired(ownerUserId: string) {
     const store = await readStore();
     const session = store.sessions[ownerUserId];

@@ -9,11 +9,16 @@ import {
     verifyAppUserLogin
 } from "../authStore.js";
 import { getRequiredAppUserId } from "../appUser.js";
+import { deleteAccount } from "../services/account.js";
 import { handleApiError } from "../utils/errors.js";
 
 const AuthBodySchema = z.object({
     username: z.string().min(2).max(32),
     password: z.string().min(8).max(200)
+});
+
+const DeleteAccountBodySchema = z.object({
+    password: z.string().min(1).max(200)
 });
 
 const RegisterBodySchema = AuthBodySchema.extend({
@@ -108,6 +113,35 @@ export async function authRoutes(app: FastifyInstance) {
                 }
             };
         } catch (error) {
+            request.log.error(error);
+            return handleApiError(error, reply);
+        }
+    });
+
+    // Konto endgültig löschen. Das Passwort muss noch einmal stimmen, ein gestohlenes Token reicht nicht.
+    app.delete("/api/auth/me", async (request, reply) => {
+        try {
+            const userId = getRequiredAppUserId(request);
+            const body = DeleteAccountBodySchema.parse(request.body);
+
+            await verifyAppUserLogin({
+                username: request.appUser?.username ?? userId,
+                password: body.password
+            });
+
+            await deleteAccount(userId);
+
+            return { data: { deleted: true } };
+        } catch (error) {
+            if (error instanceof InvalidCredentialsError) {
+                return reply.code(401).send({
+                    error: {
+                        code: "INVALID_CREDENTIALS",
+                        message: "Das Passwort ist falsch."
+                    }
+                });
+            }
+
             request.log.error(error);
             return handleApiError(error, reply);
         }

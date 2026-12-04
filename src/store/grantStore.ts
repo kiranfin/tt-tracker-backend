@@ -97,6 +97,23 @@ export function listGrantsByGrantee(granteeUserId: string): MyttGrant[] {
     return rows.map(toGrant);
 }
 
+/** Löscht alle Freigaben, die ein User gegeben oder erhalten hat. Ohne Ablage gibt es nichts zu löschen. */
+export function deleteGrantsForUser(userId: string): number {
+    try {
+        const result = requireDb()
+            .prepare("DELETE FROM mytt_grants WHERE owner_user_id = ? OR grantee_user_id = ?")
+            .run(userId, userId);
+
+        return Number(result.changes);
+    } catch (error) {
+        if (error instanceof StoreUnavailableError) {
+            return 0;
+        }
+
+        throw error;
+    }
+}
+
 export function markGrantRevoked(id: string, revokedAt: string) {
     requireDb().prepare("UPDATE mytt_grants SET revoked_at = ? WHERE id = ?").run(revokedAt, id);
 }
