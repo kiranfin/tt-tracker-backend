@@ -90,6 +90,12 @@ function body(extra: Record<string, unknown> = {}) {
     });
 }
 
+/** Body whose parts were fetched at `at`, for tests that run on the real clock (grants use it). */
+function bodyFetchedAt(at: number) {
+    const fetchedAt = new Date(at).toISOString();
+    return body({ ttr: ttrPart(fetchedAt), ttrHistory: historyPart({}, fetchedAt) });
+}
+
 async function share(scopes: ("ttr:read" | "ttr_history:read")[] = ["ttr:read", "ttr_history:read"], expiresAt?: string) {
     return sessions.createMyttGrant({ ownerUserId: owner, granteeUserId: friend, scopes, expiresAt });
 }
@@ -176,29 +182,30 @@ describe("snapshot upload", () => {
     });
 
     it("allows one upload per hour", async () => {
-        // Die Freigabe entsteht mit der echten Uhr, also rechnet dieser Test auch damit.
+        // The grant is created with the real clock, so this test uses it too (body included).
         await share();
 
-        // Nach der Freigabe, sonst zählt sie als neu.
+        // After the grant, otherwise it counts as new.
         const start = Date.now() + 5;
 
-        snapshots.uploadSnapshot(owner, body({ ttr: ttrPart(new Date(start).toISOString()) }), start);
+        snapshots.uploadSnapshot(owner, bodyFetchedAt(start), start);
 
         assert.throws(
-            () => snapshots.uploadSnapshot(owner, body({ ttr: ttrPart(new Date(start).toISOString()) }), start + 30 * 60_000),
+            () => snapshots.uploadSnapshot(owner, bodyFetchedAt(start), start + 30 * 60_000),
             (error: unknown) =>
                 error instanceof errors.SnapshotThrottledError &&
                 error.retryAfterMs === 30 * 60_000
         );
 
         assert.doesNotThrow(() =>
-            snapshots.uploadSnapshot(owner, body({ ttr: ttrPart(new Date(start).toISOString()) }), start + HOUR + 1)
+            snapshots.uploadSnapshot(owner, bodyFetchedAt(start), start + HOUR + 1)
         );
     });
 
     it("lifts the limit after a new grant so the receiver does not wait", async () => {
         await share();
-        snapshots.uploadSnapshot(owner, body(), Date.now() - 10 * 60_000);
+        const uploadedAt = Date.now() - 10 * 60_000;
+        snapshots.uploadSnapshot(owner, bodyFetchedAt(uploadedAt), uploadedAt);
 
         await sessions.createMyttGrant({
             ownerUserId: owner,
@@ -206,8 +213,9 @@ describe("snapshot upload", () => {
             scopes: ["ttr:read"]
         });
 
-        // Die neue Freigabe liegt nach dem letzten Upload.
-        assert.doesNotThrow(() => snapshots.uploadSnapshot(owner, body(), Date.now() + 1000));
+        // The new grant is newer than the last upload.
+        const retryAt = Date.now() + 1000;
+        assert.doesNotThrow(() => snapshots.uploadSnapshot(owner, bodyFetchedAt(retryAt), retryAt));
     });
 
     it("binds the player and asks before another one replaces it", async () => {
