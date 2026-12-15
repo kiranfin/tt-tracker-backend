@@ -13,10 +13,10 @@ export type PlayerSingle = {
     opponent: {
         personId: string;
         name: string;
-        /** Verband und Vereinsnummer des Gegners, um seinen öffentlichen Wert in der Vereinsliste zu finden. */
+        /** Association and club number of the opponent, to find his public value in the club list. */
         organization: string | null;
         clubNumber: string | null;
-        /** Vereinsname aus dem Mannschaftsnamen, hilft bei der Suche nach der Andro Vereinsnummer. */
+        /** Club name from the team name, helps when searching for the Andro club number. */
         clubName: string | null;
     };
 };
@@ -25,7 +25,7 @@ function playerName(player: MeetingPlayer) {
     return `${player.firstname ?? ""} ${player.lastname ?? ""}`.trim();
 }
 
-/** "TTV Pleidelsheim III" wird zu "TTV Pleidelsheim". */
+/** "TTV Pleidelsheim III" becomes "TTV Pleidelsheim". */
 function toClubName(teamName: string | null | undefined) {
     const name = teamName?.replace(/\s+(?:[IVX]+|\d+)$/i, "").trim();
 
@@ -37,8 +37,8 @@ function asString(value: unknown) {
 }
 
 /**
- * Auf welcher Seite der Spieler in diesem Bericht gespielt hat (Einzel oder Doppel, auch kampflos), oder
- * null, wenn er nicht dabei war. Daran erkennt man seine Mannschaft.
+ * Which side the player played on in this report (single or double, also by default), or null if he did not
+ * take part. This reveals his team.
  */
 export function getPlayerSide(meeting: MeetingLiveData, nuid: string): "home" | "guest" | null {
     const wanted = normalizePlayerId(nuid);
@@ -59,8 +59,8 @@ export function getPlayerSide(meeting: MeetingLiveData, nuid: string): "home" | 
 }
 
 /**
- * Alle gewerteten Einzel eines Spielers aus einem Spielbericht. Doppel, kampflose Spiele und
- * Spiele ohne eindeutiges Ergebnis fallen weg.
+ * All rated singles of a player from a match report. Doubles, walkovers and matches without a clear result
+ * are dropped.
  */
 export function extractPlayerSingles(
     meeting: MeetingLiveData,

@@ -6,11 +6,11 @@ export type PlayerRatingSource = "public" | "estimated" | "official";
 export type PlayerRating = {
     value: number;
     source: PlayerRatingSource;
-    /** Zeitpunkt, zu dem der Wert von myTischtennis geladen wurde. */
+    /** Time at which the value was loaded from myTischtennis. */
     asOf: string;
 };
 
-/** "NU485630", "nu485630" und "485630" bezeichnen denselben Spieler. */
+/** "NU485630", "nu485630" and "485630" denote the same player. */
 export function normalizePlayerId(value: string | null | undefined) {
     const id = value?.trim().toUpperCase() ?? "";
 
@@ -46,7 +46,7 @@ export function toPublicRating(
     return { value, source: "public", asOf };
 }
 
-/** Plätze eines Spielers aus derselben Zeile der Vereinsliste, ohne weiteren Abruf. */
+/** Ranks of a player from the same row of the club list, without another fetch. */
 export type PublicRanks = {
     // "m", "w" oder null: Welche Wertung `germanyGender` meint.
     gender: string | null;
@@ -54,7 +54,7 @@ export type PublicRanks = {
     germany: number | null;
     germanyGender: number | null;
     club: number | null;
-    // Spieler in der Vereinsliste, für "Platz 3 von 41".
+    // Players in the club list, for "rank 3 of 41".
     clubSize: number;
 };
 

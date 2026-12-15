@@ -18,10 +18,8 @@ type ClubParams = {
 };
 
 export async function clubRoutes(app: FastifyInstance) {
-    // Logos für mehrere Vereine auf einmal (Suche, Favoriten, Tabellen): ?clubs=TTBW:2055064,WTTV:12201
-    // Antwort { "TTBW:2055064": url | null }. Fehlt ein Verein in der Antwort (auch in meta.pending), wird sein
-    // Logo im Hintergrund geladen und die App darf es später erneut versuchen. null heißt: Verein hat kein Logo
-    // (oder ist unter dem Verband unbekannt).
+    // Logos for several clubs at once (search, favorites, tables): ?clubs=TTBW:2055064,WTTV:12201
+    // Response { "TTBW:2055064": url | null }. If a club is missing from the response (also in meta.pending), its logo is loaded in the background and the app may retry later. null means: the club has no logo (or is unknown under the association).
     app.get("/api/clubs/logos", async (request, reply) => {
         const query = request.query as { clubs?: string };
 
@@ -45,8 +43,8 @@ export async function clubRoutes(app: FastifyInstance) {
             );
         }
 
-        // Nur was im Cache liegt. Fehlende Logos lädt das Backend im Hintergrund nach, mit Device Relay holt
-        // das Handy die ersten paar (siehe getClubLogos).
+        // Only what is in the cache. The backend loads missing logos in the background; with device relay the
+        // phone fetches the first few (see getClubLogos).
         try {
             const { logos, pending } = await getClubLogos(refs);
 

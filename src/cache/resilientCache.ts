@@ -12,7 +12,7 @@ export type ResilientCacheOptions = {
     failedLoadRetryMs: number;
     now?: () => number;
     onStaleServed?: (info: { key: string; ageMs: number; error: unknown }) => void;
-    // Eine Aktualisierung im Hintergrund (stale-while-revalidate) ist fehlgeschlagen.
+    // A background refresh (stale-while-revalidate) failed.
     onRefreshFailed?: (info: { key: string; error: unknown }) => void;
 };
 
@@ -20,25 +20,26 @@ export type ReadThroughParams<T> = {
     key: string;
     ttlMs: CacheTtl<T>;
     load: () => Promise<T>;
-    // Wie lange der Eintrag nach dem Laden als Notnagel taugt. Standard ist die globale Obergrenze.
+    // How long the entry is good as a fallback after loading. Defaults to the global upper limit.
     staleMaxMs?: number;
-    // true: ein abgelaufener, noch brauchbarer Eintrag wird sofort geliefert und im Hintergrund
-    // aktualisiert. Nur echte Cache Misses warten auf den Load.
+    // true: an expired but still usable entry is returned immediately and refreshed in the background. Only
+    // real cache misses wait for the load.
     swr?: boolean;
-    // Load für die Aktualisierung im Hintergrund, z.B. mit Hintergrund Priorität. Standard ist `load`.
+    // Load used for the background refresh, e.g. with background priority. Defaults to `load`.
     refreshLoad?: () => Promise<T>;
-    // Ein Eintrag, der älter ist, gilt nicht als frisch (auch wenn seine TTL noch läuft). Er bleibt als
-    // Notnagel erhalten, falls der Load nicht klappt.
+    // An entry older than this is not considered fresh (even if its TTL is still running). It is kept as a
+    // fallback in case the load fails.
     maxAgeMs?: number;
-    // Ein Eintrag gilt zusätzlich als frisch, solange er höchstens so alt ist (auch nach Ablauf seiner TTL). Für
-    // Loads, die der Server selbst bezahlt: dann darf ein Live Stand länger stehen bleiben. maxAgeMs gewinnt.
+    // An entry also counts as fresh as long as it is at most this old (even after its TTL expired). For loads
+    // the server pays for itself: a live score may then stay longer. maxAgeMs wins.
     minFreshMs?: number;
-    // Der Load läuft über einen anderen Weg als der gescheiterte (Device Relay statt Server IP): die Pause nach dem
-    // Fehlschlag (retryAt) gilt dann nicht, sonst hielte ein gesperrter Server auch die Handys vom Laden ab.
+    // The load runs over a different path than the one that failed (device relay instead of the server IP):
+    // the pause after the failure (retryAt) does not apply then, otherwise a blocked server would also keep
+    // the phones from loading.
     ignoreRetryAt?: boolean;
 };
 
-/** Fehler, die keine Quelle als kaputt markieren sollen (duck typed, damit cache nichts aus upstream importiert). */
+/** Errors that must not mark a source as broken (duck typed so the cache imports nothing from upstream). */
 function hasSkipRetryDelay(error: unknown): boolean {
     return (error as { skipRetryDelay?: unknown } | null)?.skipRetryDelay === true;
 }
@@ -50,10 +51,10 @@ type LoadedValue = {
 };
 
 /**
- * In-Memory Cache, der Daten auch nach Ablauf der TTL noch ausliefern kann:
- * - frische Einträge kommen sofort zurück,
- * - gleichzeitige Loads für denselben Key teilen sich ein Promise,
- * - schlägt der Load fehl und es gibt einen abgelaufenen Eintrag, wird der als "stale" geliefert.
+ * In-memory cache that can still serve data after the TTL has expired:
+ * - fresh entries are returned immediately,
+ * - concurrent loads for the same key share one promise,
+ * - if the load fails and an expired entry exists, it is served as "stale".
  */
 export class ResilientCache {
     private readonly entries = new Map<string, CacheEntry>();
@@ -84,7 +85,7 @@ export class ResilientCache {
     ) {
         const now = this.now();
 
-        // Neu einfügen, damit die Map-Reihenfolge dem Alter entspricht (älteste zuerst).
+        // Re-insert so the map order matches the age (oldest first).
         this.entries.delete(key);
         this.entries.set(key, {
             value,
@@ -98,14 +99,14 @@ export class ResilientCache {
         this.evict();
     }
 
-    /** Frischer Wert ohne Load, z.B. für kleine Merkzettel wie die aufgelöste Andro Vereinsnummer. */
+    /** Fresh value without a load, e.g. for small lookups like the resolved Andro club number. */
     peek<T>(key: string): T | undefined {
         const entry = this.entries.get(key);
 
         return entry && this.now() <= entry.expiresAt ? (entry.value as T) : undefined;
     }
 
-    /** Wert, solange er noch brauchbar ist (frisch oder stale), ohne Load. */
+    /** Value while it is still usable (fresh or stale), without a load. */
     peekUsable<T>(key: string): T | undefined {
         const entry = this.entries.get(key);
 
@@ -160,8 +161,8 @@ export class ResilientCache {
                 throw error;
             }
 
-            // Kein Ausfall der Quelle (z.B. Device Relay wartet auf das Handy): alten Stand zeigen,
-            // aber keine Pause, damit der nächste Versuch sofort wieder laden darf.
+            // No source outage (e.g. the device relay is waiting for the phone): show the old value, but set
+            // no pause so the next attempt may load again immediately.
             if (skipRetryDelay) {
                 return this.toResult<T>(fallback.value, "stale", fallback.origin, fallback.fetchedAt);
             }
@@ -204,7 +205,7 @@ export class ResilientCache {
         return this.unsavedChanges;
     }
 
-    /** Alle Werte, die noch als Notnagel taugen (frisch oder stale), z.B. für eine lokale Suche. */
+    /** All values that are still usable as a fallback (fresh or stale), e.g. for a local search. */
     usableValues(): unknown[] {
         return [...this.entries.values()]
             .filter((entry) => this.isUsableStale(entry))
@@ -219,7 +220,7 @@ export class ResilientCache {
         this.unsavedChanges = false;
     }
 
-    /** Übernimmt gespeicherte Einträge, soweit sie noch als Notnagel taugen. Bestehende bleiben. */
+    /** Takes over persisted entries as far as they are still usable as a fallback. Existing ones stay. */
     restore(entries: Array<[string, CacheEntry]>) {
         for (const [key, entry] of entries) {
             if (!this.entries.has(key) && this.isUsableStale(entry)) {
@@ -230,7 +231,7 @@ export class ResilientCache {
         this.evict();
     }
 
-    /** Startet die Aktualisierung eines abgelaufenen Eintrags, ohne dass jemand darauf wartet. */
+    /** Starts the refresh of an expired entry without anyone waiting for it. */
     private refreshInBackground<T>(params: ReadThroughParams<T>) {
         if (this.inFlight.has(params.key)) {
             this.counters.deduped += 1;
@@ -246,7 +247,7 @@ export class ResilientCache {
 
             this.counters.refreshFailures += 1;
 
-            // Die kaputte Quelle bis zum nächsten Versuch schonen, der Notnagel bleibt erhalten.
+            // Spare the broken source until the next attempt; the fallback entry stays.
             const entry = this.entries.get(params.key);
 
             if (entry) {

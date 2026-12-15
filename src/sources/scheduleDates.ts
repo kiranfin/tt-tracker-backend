@@ -3,16 +3,16 @@ import type {
     LeagueScheduleResponse,
     TeamScheduleResponse
 } from "../schemas.js";
+import { clubScheduleEntries } from "../utils/clubSchedule.js";
 import { flattenDateGroups } from "./validate.js";
 
-/** Ein Spieltermin gilt ab Beginn für diese Dauer als laufend, danach sind Ergebnisse eingetragen. */
+/** A match date counts as running for this duration from its start, afterwards results are entered. */
 export const MEETING_WINDOW_MS = 3 * 60 * 60 * 1000;
 
-const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Beginn eines Termins. Ein Datum ohne Uhrzeit zählt bis zum Ende des Tages. */
+/** Start of an appointment. A date without a time counts until the end of the day. */
 export function parseMeetingStart(value: unknown): number | null {
     if (typeof value !== "string" || value.trim() === "") {
         return null;
@@ -28,9 +28,9 @@ export function parseMeetingStart(value: unknown): number | null {
 }
 
 export type MatchWindow = {
-    // Läuft gerade ein Termin (Beginn bis Beginn plus Fenster)?
+    // Is an appointment running right now (start until start plus window)?
     activeNow: boolean;
-    // Ende des nächsten oder laufenden Termins, null wenn keiner mehr ansteht.
+    // End of the next or running appointment, null if none is pending anymore.
     nextEnd: number | null;
 };
 
@@ -82,10 +82,5 @@ export function teamScheduleDates(value: TeamScheduleResponse) {
 export function clubScheduleDates(value: ClubScheduleResponse) {
     const data = value.data as Record<string, unknown>;
 
-    const flat = Array.isArray(data.meetings) ? data.meetings : [];
-    const dated = Object.entries(data)
-        .filter(([key]) => DATE_KEY.test(key))
-        .flatMap(([, list]) => (Array.isArray(list) ? list : []));
-
-    return datesOf([...flat, ...dated]);
+    return datesOf(clubScheduleEntries(data));
 }

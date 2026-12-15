@@ -23,7 +23,7 @@ describe("ResilientCache", () => {
         await cache.readThrough({ key: "k", ttlMs: 1000, load: async () => "old" });
         clock.now += 2000;
 
-        // Der Server scheitert (z.B. gesperrt): alter Stand und eine Pause bis zum nächsten Versuch.
+        // The server fails (e.g. blocked): old state and a pause until the next attempt.
         const failed = await cache.readThrough({
             key: "k",
             ttlMs: 1000,
@@ -40,7 +40,7 @@ describe("ResilientCache", () => {
             return "new";
         };
 
-        // Während der Pause lädt ein normaler Aufruf nicht, ein Aufruf über das Handy schon.
+        // During the pause a normal call does not load, a call through the phone does.
         const paused = await cache.readThrough({ key: "k", ttlMs: 1000, load });
         const relayed = await cache.readThrough({ key: "k", ttlMs: 1000, load, ignoreRetryAt: true });
 
@@ -72,19 +72,19 @@ describe("ResilientCache", () => {
 
         clock.now += 4000;
 
-        // Ohne maxAgeMs bleibt es beim Treffer.
+        // Without maxAgeMs it stays a hit.
         const plain = await cache.readThrough({ key: "k", ttlMs: 10_000, load });
 
         assert.equal(plain.source, "cache");
         assert.equal(loads, 1);
 
-        // Jünger als maxAgeMs: weiter ein Treffer.
+        // Younger than maxAgeMs: still a hit.
         const young = await cache.readThrough({ key: "k", ttlMs: 10_000, load, maxAgeMs: 5000 });
 
         assert.equal(young.source, "cache");
         assert.equal(loads, 1);
 
-        // Älter als maxAgeMs: neu laden.
+        // Older than maxAgeMs: load again.
         const old = await cache.readThrough({ key: "k", ttlMs: 10_000, load, maxAgeMs: 3000 });
 
         assert.equal(old.source, "upstream");
@@ -319,7 +319,7 @@ describe("ResilientCache", () => {
         assert.equal(first.value, "old");
         assert.equal(cache.status().loadFailures, 0);
 
-        // Kein retryAt: der nächste Versuch lädt sofort wieder.
+        // No retryAt: the next attempt loads again immediately.
         const second = await cache.readThrough({ key: "k", ttlMs: 1000, load: async () => "new" });
 
         assert.equal(second.value, "new");
@@ -388,7 +388,7 @@ describe("ResilientCache", () => {
             assert.equal(held.value, 1);
             assert.equal(loads, 1);
 
-            // Ohne minFreshMs bleibt es beim Ablauf der TTL.
+            // Without minFreshMs it stays at the end of the TTL.
             const plain = await cache.readThrough({ key: "k", ttlMs: 1000, load });
 
             assert.equal(plain.source, "upstream");

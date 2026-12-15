@@ -4,8 +4,8 @@ import type { LoadOrigin } from "./types.js";
 const currentLoad = new AsyncLocalStorage<{ origin: LoadOrigin }>();
 
 /**
- * Führt einen Load aus und gibt zusätzlich zurück, ob er über einen Ausweichweg lief.
- * So muss der Fallback Code nicht durch jede Client Funktion bis zum Cache gereicht werden.
+ * Runs a load and also returns whether it went through a fallback path. This way the fallback code does not
+ * have to be passed through every client function up to the cache.
  */
 export async function runWithLoadOrigin<T>(
     load: () => Promise<T>
@@ -16,7 +16,7 @@ export async function runWithLoadOrigin<T>(
     return { value, origin: state.origin };
 }
 
-/** Vermerkt für den gerade laufenden Load, dass der Wert nicht vom Standardweg stammt. */
+/** Marks that the value of the currently running load did not come from the default path. */
 export function markLoadOrigin(origin: LoadOrigin) {
     const state = currentLoad.getStore();
 

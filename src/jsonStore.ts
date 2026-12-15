@@ -2,8 +2,8 @@ import { access, constants, mkdir, readFile, rename, writeFile } from "node:fs/p
 import { dirname } from "node:path";
 
 /**
- * Die JSON Datei mit den Konten (oder Reset Token) lässt sich nicht lesen oder schreiben, zum Beispiel weil der
- * Container keine Schreibrechte auf data/ hat. Das ist ein Fehler des Servers, nicht der Eingabe.
+ * The JSON file with the accounts (or reset tokens) cannot be read or written, for example because the
+ * container has no write permission on data/. This is a server error, not an input error.
  */
 export class AccountStoreError extends Error {
     constructor(
@@ -23,9 +23,8 @@ function errorCode(error: unknown): string {
 }
 
 /**
- * Liest eine JSON Datei. Fehlt sie, gilt das als leer (erster Start). Jeder andere Fehler (keine Leserechte,
- * kaputtes JSON) wirft, damit ein folgender Schreibvorgang die vorhandenen Daten nicht mit einem leeren Stand
- * überschreibt.
+ * Reads a JSON file. If it is missing it counts as empty (first start). Any other error (no read permission,
+ * broken JSON) throws, so a following write does not overwrite the existing data with an empty state.
  */
 export async function readJsonFile<T>(file: string, empty: T): Promise<T> {
     let raw: string;
@@ -51,7 +50,7 @@ export async function readJsonFile<T>(file: string, empty: T): Promise<T> {
     }
 }
 
-/** Schreibt erst in eine Nebendatei und benennt sie um, ein Absturz mittendrin lässt die alte Datei heil. */
+/** Writes to a side file first and renames it, so a crash in between leaves the old file intact. */
 export async function writeJsonFile(file: string, data: unknown): Promise<void> {
     const temporary = `${file}.${process.pid}.tmp`;
 
@@ -64,7 +63,7 @@ export async function writeJsonFile(file: string, data: unknown): Promise<void> 
     }
 }
 
-/** Prüft, ob der Ordner der Datei beschreibbar ist (Docker Volume mit falschem Besitzer ist der übliche Fall). */
+/** Checks whether the folder of the file is writable (a Docker volume with the wrong owner is the usual case). */
 export async function checkWritableDirectory(file: string): Promise<{ ok: boolean; reason: string | null }> {
     const directory = dirname(file);
 
@@ -78,7 +77,7 @@ export async function checkWritableDirectory(file: string): Promise<{ ok: boolea
     }
 }
 
-/** Reiht Lese-ändere-schreibe Abläufe hintereinander, damit zwei gleichzeitige Anfragen sich nichts überschreiben. */
+/** Queues read-modify-write flows one after another so two simultaneous requests do not overwrite each other. */
 export function createLock() {
     let tail: Promise<unknown> = Promise.resolve();
 

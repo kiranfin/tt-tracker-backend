@@ -87,7 +87,7 @@ async function sendClassesResponse(
     }
 }
 
-/** Gemeinsame Eingaben von Tabelle und Spielplan einer Liga, oder null bei fehlenden Angaben. */
+/** Shared inputs of table and schedule of a league, or null if details are missing. */
 function parseLeagueRef(request: FastifyRequest): LeagueRef | null {
     const params = request.params as {
         association?: string;
@@ -207,7 +207,7 @@ export async function leagueRoutes(app: FastifyInstance) {
         );
     });
 
-    // /classes und /hierarchy liefern dasselbe, hierarchy ist der ältere Name.
+    // /classes and /hierarchy return the same, hierarchy is the older name.
     for (const name of ["classes", "hierarchy"]) {
         app.get(`/api/leagues/:association/:season/${name}`, async (request, reply) => {
             const params = request.params as {

@@ -1,8 +1,8 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// Tests sollen nicht in logs/requests.jsonl des laufenden Backends schreiben.
+// Tests should not write to logs/requests.jsonl of the running backend.
 process.env.TTTRACKER_LOG_FILE = join(tmpdir(), "tttracker-test-requests.jsonl");
 
-// Die Ablage läuft im Arbeitsspeicher, damit Tests nichts auf die Platte schreiben.
+// The store runs in memory so tests write nothing to disk.
 process.env.STORE_FILE = ":memory:";

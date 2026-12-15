@@ -3,7 +3,8 @@ import { LeagueTableResponseSchema, type LeagueTableResponse } from "../../schem
 import { parseUpstream } from "../../upstream/parse.js";
 import { RemixContextParseError } from "./remixContext.js";
 
-// "promotionPlayoff" / "relegationPlayoff" sind die Relegationsplätze (Symbol rise-secondary / fall-secondary).
+// "promotionPlayoff" / "relegationPlayoff" are the relegation places (symbol rise-secondary /
+// fall-secondary).
 export type PromotionState =
     | "promotion"
     | "promotionPlayoff"
@@ -11,7 +12,7 @@ export type PromotionState =
     | "relegationPlayoff"
     | "none";
 
-// Auf- und Abstiegsplätze sind in der Seite nur als Symbol (#rise / #fall) markiert.
+// Promotion and relegation places are only marked as a symbol (#rise / #fall) in the page.
 function promotionStateOfRow(rowHtml: string): PromotionState {
     if (/#rise(?:["'#\s>]|$)/i.test(rowHtml)) {
         return "promotion";
@@ -29,9 +30,8 @@ function promotionStateOfRow(rowHtml: string): PromotionState {
 }
 
 /**
- * Auf/Abstieg einer Tabellenzeile aus den Loader Daten bzw. der API.
- * `rise_fall_state` ist die genauere Angabe (rise, riseRelegation, fallRelegation, fall, none),
- * `tendency` der Ersatz.
+ * Promotion/relegation of a table row from the loader data or the API. `rise_fall_state` is the more precise
+ * value (rise, riseRelegation, fallRelegation, fall, none), `tendency` the substitute.
  */
 export function promotionStateOfApiRow(row: {
     rise_fall_state?: string | null;
@@ -94,15 +94,14 @@ function columnIndexes(headers: string[]): Partial<Record<ColumnKey, number>> {
 }
 
 /**
- * Letzte Stufe, wenn die Seite keine Loader Daten mehr enthält: liest die sichtbare Tabelle.
- * Die Spalten werden über die Kopfzeile gefunden (Rang, Mannschaft, Beg., S, U, N, Spiele X:Y, +/-,
- * Punkte X:Y), nicht über feste Positionen. Rang, Mannschaft und Punkte müssen vorhanden sein.
- * Liefert nur die Felder, die in der Tabelle stehen.
+ * Last stage when the page no longer contains loader data: reads the visible table. The columns are found via
+ * the header row (rank, team, start, W, D, L, games X:Y, +/-, points X:Y), not via fixed positions. Rank,
+ * team and points must be present. Returns only the fields that are in the table.
  */
 export function parseLeagueTableFromHtmlTable(html: string): LeagueTableResponse {
     const $ = cheerio.load(html);
 
-    // Nur die Kopfzeile: thead, sonst die erste Zeile.
+    // Only the header row: thead, otherwise the first row.
     const headersOf = (element: Parameters<typeof $>[0]) => {
         const head = $(element).find("thead th");
 

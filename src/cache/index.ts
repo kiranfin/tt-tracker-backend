@@ -32,17 +32,17 @@ export function readThrough<T>(params: ReadThroughParams<T>): Promise<ReadThroug
     return cache.readThrough(params);
 }
 
-/** Frischer Wert oder undefined, ohne zu laden. */
+/** Fresh value or undefined, without loading. */
 export function peekCached<T>(key: string): T | undefined {
     return cache.peek<T>(key);
 }
 
-/** Wert, solange er noch brauchbar ist (frisch oder abgelaufen), ohne zu laden. */
+/** Value while it is still usable (fresh or expired), without loading. */
 export function peekUsableCached<T>(key: string): T | undefined {
     return cache.peekUsable<T>(key);
 }
 
-/** Legt einen Wert direkt ab (Merkzettel, die als Nebenprodukt eines Loads entstehen). */
+/** Stores a value directly (small lookups that fall out of a load as a by-product). */
 export function putCached(
     key: string,
     value: unknown,
@@ -53,7 +53,7 @@ export function putCached(
     cache.set(key, value, ttlMs, origin, staleMaxMs);
 }
 
-/** Alter und Ablauf aller Einträge, ohne die Werte (für /debug/status). */
+/** Age and expiry of all entries, without the values (for /debug/status). */
 export function getCacheEntries() {
     return cache.snapshot().map(([key, entry]) => ({
         key,
@@ -77,7 +77,7 @@ export function getCacheStatus() {
     };
 }
 
-/** Lädt den gesicherten Cache und sichert ihn danach regelmäßig. */
+/** Loads the persisted cache and then persists it regularly. */
 export async function initCachePersistence() {
     if (!persist.enabled) {
         return;
@@ -92,7 +92,7 @@ export async function initCachePersistence() {
     setInterval(() => void flushCacheToDisk(), persist.intervalMs).unref();
 }
 
-/** Sichert den Cache sofort, z.B. beim Beenden. */
+/** Persists the cache immediately, e.g. on shutdown. */
 export async function flushCacheToDisk() {
     if (!persist.enabled) {
         return;

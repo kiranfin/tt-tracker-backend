@@ -11,12 +11,11 @@ import {
 import { trackSourceResult, type SourceKind } from "../upstream/tracker.js";
 import { RemixContextParseError } from "./html/remixContext.js";
 
-// Nur Fehler, bei denen der andere Weg etwas bringen kann. Nicht dazu gehören:
-// - Session Fehler, abgeschaltetes Upstream und lokale Limits (Stundenlimit, Breaker nach 429): dieselbe Quelle gäbe dasselbe Ergebnis.
-//   Ausnahme: Breaker wegen Ausfall. Der gilt nur für eine Lane (API oder Webseite), der andere Weg kann gehen.
-// - 4xx (z.B. 404): die Seite gäbe dieselbe Antwort, der Fallback würde nur Requests verdoppeln.
-// - 429: der Breaker ist danach ohnehin offen.
-// - Formatfehler, außer der Aufrufer hat einen unabhängigen zweiten Parser (fallbackOnFormatError).
+// Only errors where the other path can help. Not included:
+// - Session errors, disabled upstream and local limits (hourly limit, breaker after 429): the same source would give the same result. Exception: breaker due to an outage. It only applies to one lane (API or web page), the other path may work.
+// - 4xx (e.g. 404): the page would give the same answer, the fallback would only double the requests.
+// - 429: the breaker is open afterwards anyway.
+// - Format errors, unless the caller has an independent second parser (fallbackOnFormatError).
 function canFallBack(error: unknown, fallbackOnFormatError: boolean) {
     if (error instanceof UpstreamError) {
         return error.status === undefined || error.status >= 500;
@@ -70,7 +69,7 @@ async function runStep<T>(
 
         return value;
     } catch (error) {
-        // Ein Relay Miss ist kein Fehler der Quelle, das Handy holt die Antwort erst noch.
+        // A relay miss is no error of the source, the phone still has to fetch the answer.
         if (!(error instanceof RelayRequiredError)) {
             logSource({ name, source, ok: false, error });
         }
@@ -80,20 +79,17 @@ async function runStep<T>(
 }
 
 /**
- * Probiert `primary`, bei einem Fehler genau dieses Pfades danach `fallback`.
- * Standard ist API zuerst, Webseite als Fallback. Für Seiten, bei denen die Webseite der
- * Hauptweg ist (Ligatabelle), mit primarySource: "html" umdrehen.
+ * Tries `primary`, on an error of exactly this path then `fallback`. Default is API first, web page as fallback. For pages where the web page is the main path (league table), flip it with primarySource: "html".
  *
- * Kommt der Wert vom HTML Fallback, wird das am laufenden readThrough als Herkunft "html" vermerkt.
- * Scheitern beide, wird der Fehler des API Weges geworfen.
+ * If the value comes from the HTML fallback, that is noted as origin "html" on the running readThrough. If both fail, the error of the API path is thrown.
  */
 export async function fetchWithFallback<T>(params: {
     name: string;
     primary: () => Promise<T>;
     fallback: () => Promise<T>;
     primarySource?: SourceKind;
-    // Auch bei Formatfehlern (UpstreamFormatError, RemixContextParseError) den anderen Weg probieren.
-    // Nur sinnvoll, wenn dessen Parser unabhängig vom ersten arbeitet.
+    // Also try the other path on format errors (UpstreamFormatError, RemixContextParseError). Only useful if
+    // its parser works independently of the first.
     fallbackOnFormatError?: boolean;
 }): Promise<T> {
     const primarySource = params.primarySource ?? "api";
@@ -119,13 +115,13 @@ export async function fetchWithFallback<T>(params: {
 
             return value;
         } catch (fallbackError) {
-            // Device Relay: der Fallback wartet auf eine Antwort vom Handy. Das muss durchgehen, sonst bekommt
-            // die App kein RELAY_REQUIRED und der Server holt die Daten am Ende doch selbst.
+            // Device relay: the fallback waits for an answer from the phone. That must go through, otherwise
+            // the app gets no RELAY_REQUIRED and the server fetches the data itself in the end.
             if (fallbackError instanceof RelayRequiredError) {
                 throw fallbackError;
             }
 
-            // Den Fehler der API Seite werfen, den kennt handleApiError.
+            // Throw the error of the API side, handleApiError knows it.
             throw primarySource === "api" ? primaryError : fallbackError;
         }
     }

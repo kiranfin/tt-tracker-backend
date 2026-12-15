@@ -77,7 +77,7 @@ after(() => {
     globalThis.fetch = originalFetch;
 });
 
-/** Antwort der Seite mit den angegebenen Zeilen (Form wie die echte Antwort, siehe Fixture). */
+/** Page response with the given rows (shape like the real response, see fixture). */
 function loader(entries: unknown[], total = entries.length) {
     const [key, block] = Object.entries(fixture.pageContent.blockLoaderData)[0] as [string, Record<string, unknown>];
 
@@ -91,7 +91,7 @@ function loader(entries: unknown[], total = entries.length) {
     };
 }
 
-/** Eine Gruppe mit gleichem Q-TTR: Plätze zählen ab `startRank` hoch, die Position ab 1. */
+/** A group with the same Q-TTR: ranks count up from `startRank`, the position from 1. */
 function group(params: { size: number; startRank: number; ttr: number; firstId?: number; gender?: string }) {
     return Array.from({ length: params.size }, (_, index) => ({
         rank: 40000 + index,
@@ -399,8 +399,8 @@ describe("getAndroPlacement", () => {
     const SELF_ID = "NU990001";
 
     /**
-     * Mock für myTT: Vereinsliste (mit `clubnr`), die Gruppe des Spielers und die Nachbargruppen. Der Spieler
-     * steht in der Gruppe auf `position` und hat den entsprechenden Platz.
+     * Mock for myTT: club list (with `clubnr`), the group of the player and the neighbor groups. The player
+     * is in the group at `position` and has the matching rank.
      */
     function mockWorld(params: {
         ttr: number;
@@ -482,7 +482,7 @@ describe("getAndroPlacement", () => {
         );
         assert.equal(value.rank, 38524);
 
-        // Gruppe Abruf 1 (Startplatz) und Abruf 2 (Spieler), keine Nachbargruppe.
+        // Group fetch 1 (start rank) and fetch 2 (player), no neighbor group.
         assert.deepEqual(
             groupRequests().map((hit) => hit.searchParams.get("page")),
             ["1", "2"]
@@ -494,7 +494,7 @@ describe("getAndroPlacement", () => {
 
         const { value } = await getAndroPlacement(input("all", "102"));
 
-        // Position 2: eine Zeile darüber in der Gruppe, zwei aus der Gruppe darüber, drei darunter.
+        // Position 2: one row above in the group, two from the group above, three below.
         assert.deepEqual(
             value.rows.map((row) => row.rank),
             [38373, 38374, 38375, 38376, 38377, 38378, 38379]
@@ -515,7 +515,8 @@ describe("getAndroPlacement", () => {
     });
 
     it("never takes more than three requests for the group and its neighbours", async () => {
-        // Alleine in der Gruppe: oben und unten fehlt alles, die Nachbargruppen sind größer als ein Abruf.
+        // Alone in the group: everything is missing above and below, the neighbor groups are larger than one
+        // fetch.
         mockWorld({ ttr: 1530, size: 1, position: 1, startRank: 38375, above: 150, below: 150 });
 
         const { value } = await getAndroPlacement(input("all", "104"));
@@ -541,7 +542,7 @@ describe("getAndroPlacement", () => {
     });
 
     it("returns only the own row behind row 300 of the group", async () => {
-        // Position 350 gibt es nicht zu sehen: myTT zeigt 300 Zeilen, der Spieler fehlt darin.
+        // Position 350 cannot be seen: myTT shows 300 rows, the player is not in them.
         const own = group({ size: 300, startRank: 38375, ttr: 1550 });
 
         stubFetch((search) => {

@@ -24,8 +24,8 @@ type PublicPlayerQuery = {
 };
 
 /**
- * Eingaben der öffentlichen Spieler Routen (rating, ttr-estimate): Verein per organization und
- * clubNumber oder, wenn er fehlt, über den Namen des Spielers. Antwortet bei Fehlern selbst.
+ * Inputs of the public player routes (rating, ttr-estimate): club via organization and clubNumber or, if
+ * missing, via the name of the player. Answers errors itself.
  */
 function parsePublicPlayerRequest(
     rawNuid: string,
@@ -52,7 +52,7 @@ function parsePublicPlayerRequest(
 }
 
 export async function playerRoutes(app: FastifyInstance) {
-    // Öffentlicher TTR aus der Andro Rangliste des Vereins, ohne myTischtennis Login.
+    // Public TTR from the Andro ranking of the club, without a myTischtennis login.
     app.get("/api/players/:nuid/rating", async (request, reply) => {
         try {
             const { nuid } = request.params as { nuid: string };
@@ -97,9 +97,9 @@ export async function playerRoutes(app: FastifyInstance) {
         }
     });
 
-    // Geschätzter TTR und Verlauf aus öffentlichen Spielberichten, ohne myTischtennis Login.
+    // Estimated TTR and timeline from public match reports, without a myTischtennis login.
     app.get("/api/players/:nuid/ttr-estimate", async (request, reply) => {
-        // Ein kalter Lauf erzeugt dutzende myTT Requests, deshalb vorerst abgeschaltet.
+        // A cold run causes dozens of myTT requests, so switched off for now.
         if (!config.features.ttrEstimate) {
             return reply.code(404).send({
                 error: {

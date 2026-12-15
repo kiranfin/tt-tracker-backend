@@ -1,19 +1,19 @@
 // Typ-only: shared between requestContext, upstream/relay and services/relay without import cycles.
 
-/** Request, den das Backend der App zum Abruf bei myTischtennis beschreibt. */
+/** Request the backend describes to the app for fetching from myTischtennis. */
 export type RelayRequest = {
     // Fingerprint, siehe relayFingerprint in upstream/relay.ts.
     id: string;
     method: "GET" | "POST";
     // Absolut, immer config.upstream.baseUrl + Pfad + Query.
     url: string;
-    // Header, die das Backend selbst senden würde, ohne cookie.
+    // Headers the backend would send itself, without cookie.
     headers: Record<string, string>;
-    // form-encoded, nur bei POST.
+    // form-encoded, only for POST.
     body?: string;
 };
 
-/** Rohantwort von myTischtennis, die die App hochlädt. */
+/** Raw response from myTischtennis that the app uploads. */
 export type RelayResponse = {
     id: string;
     status: number;
@@ -23,12 +23,12 @@ export type RelayResponse = {
     remixError?: boolean;
 };
 
-/** Zustand des Relays für genau einen Backend Request. */
+/** State of the relay for exactly one backend request. */
 export type RelayContext = {
     // "user:<id>" oder "ip:<ip>"
     uploader: string;
     // In diesem Request fehlende myTT Antworten (ohne Duplikate).
     misses: RelayRequest[];
-    // Aus der Inbox bediente Requests.
+    // Requests served from the inbox.
     served: number;
 };

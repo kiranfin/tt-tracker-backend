@@ -5,7 +5,7 @@ import { asRecord } from "./values.js";
 
 export type PlayerHeadToHeadResponse = {
     data: unknown[];
-    error: unknown | null;
+    error: unknown;
 };
 
 function normalizePlayerHeadToHeadResponse(value: unknown): PlayerHeadToHeadResponse {

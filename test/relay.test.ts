@@ -47,7 +47,7 @@ afterEach(() => {
     mock.restoreAll();
 });
 
-// Stellt den echten fetch nach dem letzten Test wieder her.
+// Restores the real fetch after the last test.
 process.on("exit", () => {
     globalThis.fetch = originalFetch;
 });
@@ -93,7 +93,7 @@ function upload(id: string, overrides: Partial<RelayResponse> = {}): RelayRespon
     };
 }
 
-/** Meldet den Request als Miss (Ticket) und gibt seine id zurück. */
+/** Reports the request as a miss (ticket) and returns its id. */
 async function reportMiss(relay: RelayContext, request: UpstreamRequest) {
     await requestContext.run(context(relay), () =>
         assert.rejects(fetchUpstreamText(request), RelayRequiredError)
@@ -194,7 +194,7 @@ describe("device relay in fetchUpstreamText", () => {
 
     it("accepts a duplicate upload for a miss two requests reported, without overwriting", async () => {
         const request = upstreamRequest("/rankings/andro-rangliste", { clubnr: "08065" });
-        // Zwei Requests desselben Geräts melden denselben Miss, beide laden die Antwort hoch.
+        // Two requests of the same device report the same miss, both upload the answer.
         const id = await reportMiss(relayState(), request);
         await reportMiss(relayState(), request);
 
@@ -210,7 +210,7 @@ describe("device relay in fetchUpstreamText", () => {
         assert.equal(result.bodyText, '{"first":1}', "the ticketed upload wins");
         assert.equal(realFetchCalls, 0);
 
-        // Ein anderer Uploader darf die Lücke nicht nutzen.
+        // Another uploader must not use the gap.
         assert.equal(storeRelayResponses("ip:10.9.9.9", [upload(id, { finalUrl })]), 0);
     });
 
@@ -231,7 +231,7 @@ describe("device relay in fetchUpstreamText", () => {
         ];
 
         for (const overrides of bad) {
-            // Jeder Versuch braucht ein frisches Ticket, ein abgelehnter Upload verbraucht keins.
+            // Every attempt needs a fresh ticket, a rejected upload consumes none.
             assert.equal(
                 storeRelayResponses(UPLOADER, [upload(id, overrides)]),
                 0,
@@ -249,12 +249,12 @@ describe("device relay in fetchUpstreamText", () => {
 
         storeRelayResponses(UPLOADER, [upload(id, { finalUrl: request.url.toString() })]);
 
-        // Anderer Uploader bekommt die Antwort nicht.
+        // Another uploader does not get the answer.
         await requestContext.run(context(relayState("ip:10.9.9.9")), () =>
             assert.rejects(fetchUpstreamText(request), RelayRequiredError)
         );
 
-        // Mehrere Runden dürfen dieselbe Antwort erneut lesen.
+        // Several rounds may read the same answer again.
         await requestContext.run(context(relayState()), () => fetchUpstreamText(request));
         await requestContext.run(context(relayState()), () => fetchUpstreamText(request));
 
@@ -333,7 +333,7 @@ describe("device relay through readByPolicy", () => {
         assert.deepEqual(stale.value, { data: [{ old: true }] });
         assert.equal(waiting.misses.length, 1);
 
-        // (c) Upload, dann sofort der neue Wert: kein retryAt wurde gesetzt.
+        // (c) Upload, then the new value right away: no retryAt was set.
         const miss = waiting.misses[0]!;
 
         assert.equal(
@@ -444,7 +444,7 @@ describe("club logos over the relay", () => {
             config.relay.logoHeadsPerCall
         );
 
-        // Neuer Kontext desselben Uploaders: dieselben ersten Vereine werden aus der Inbox bedient.
+        // New context of the same uploader: the same first clubs are served from the inbox.
         const second = relayState();
         const secondResult = await requestContext.run(context(second), () => getClubLogos(refs));
 
@@ -534,7 +534,7 @@ describe("max age through readByPolicy", () => {
 });
 
 describe("live meeting freshness by payer", () => {
-    // Ein Live Spiel, dessen TTL (1 Minute) schon abgelaufen ist, das aber erst Millisekunden alt ist.
+    // A live match whose TTL (1 minute) has already expired but which is only milliseconds old.
     async function putExpiredLive(meetingId: string) {
         putCached(
             cacheKeys.meetingLive(meetingId),

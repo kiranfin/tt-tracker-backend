@@ -20,7 +20,7 @@ before(async () => {
     process.env.TTTRACKER_SESSION_STORE_FILE = join(dir, "sessions.json");
     process.env.TTTRACKER_SESSION_SECRET = "x".repeat(40);
 
-    // Alte Datei mit einer Freigabe: sie muss in die Ablage übernommen werden.
+    // Old file with a grant: it must be imported into the store.
     await writeFile(
         process.env.TTTRACKER_SESSION_STORE_FILE,
         JSON.stringify({
@@ -88,6 +88,12 @@ function body(extra: Record<string, unknown> = {}) {
         ttrHistory: historyPart(),
         ...extra
     });
+}
+
+/** Body whose parts were fetched at `at`, for tests that run on the real clock (grants use it). */
+function bodyFetchedAt(at: number) {
+    const fetchedAt = new Date(at).toISOString();
+    return body({ ttr: ttrPart(fetchedAt), ttrHistory: historyPart({}, fetchedAt) });
 }
 
 async function share(scopes: ("ttr:read" | "ttr_history:read")[] = ["ttr:read", "ttr_history:read"], expiresAt?: string) {
@@ -176,29 +182,30 @@ describe("snapshot upload", () => {
     });
 
     it("allows one upload per hour", async () => {
-        // Die Freigabe entsteht mit der echten Uhr, also rechnet dieser Test auch damit.
+        // The grant is created with the real clock, so this test uses it too (body included).
         await share();
 
-        // Nach der Freigabe, sonst zählt sie als neu.
+        // After the grant, otherwise it counts as new.
         const start = Date.now() + 5;
 
-        snapshots.uploadSnapshot(owner, body({ ttr: ttrPart(new Date(start).toISOString()) }), start);
+        snapshots.uploadSnapshot(owner, bodyFetchedAt(start), start);
 
         assert.throws(
-            () => snapshots.uploadSnapshot(owner, body({ ttr: ttrPart(new Date(start).toISOString()) }), start + 30 * 60_000),
+            () => snapshots.uploadSnapshot(owner, bodyFetchedAt(start), start + 30 * 60_000),
             (error: unknown) =>
                 error instanceof errors.SnapshotThrottledError &&
                 error.retryAfterMs === 30 * 60_000
         );
 
         assert.doesNotThrow(() =>
-            snapshots.uploadSnapshot(owner, body({ ttr: ttrPart(new Date(start).toISOString()) }), start + HOUR + 1)
+            snapshots.uploadSnapshot(owner, bodyFetchedAt(start), start + HOUR + 1)
         );
     });
 
     it("lifts the limit after a new grant so the receiver does not wait", async () => {
         await share();
-        snapshots.uploadSnapshot(owner, body(), Date.now() - 10 * 60_000);
+        const uploadedAt = Date.now() - 10 * 60_000;
+        snapshots.uploadSnapshot(owner, bodyFetchedAt(uploadedAt), uploadedAt);
 
         await sessions.createMyttGrant({
             ownerUserId: owner,
@@ -206,8 +213,9 @@ describe("snapshot upload", () => {
             scopes: ["ttr:read"]
         });
 
-        // Die neue Freigabe liegt nach dem letzten Upload.
-        assert.doesNotThrow(() => snapshots.uploadSnapshot(owner, body(), Date.now() + 1000));
+        // The new grant is newer than the last upload.
+        const retryAt = Date.now() + 1000;
+        assert.doesNotThrow(() => snapshots.uploadSnapshot(owner, bodyFetchedAt(retryAt), retryAt));
     });
 
     it("binds the player and asks before another one replaces it", async () => {
@@ -321,7 +329,7 @@ describe("shared player", () => {
         const created = await share();
         snapshots.uploadSnapshot(owner, body(), NOW);
 
-        // Ablauf nachträglich in die Vergangenheit setzen (die Ablage kennt kein Update, also neu anlegen).
+        // Set the expiry to the past afterwards (the store has no update, so create it again).
         const db = (await import("../src/store/db.js")).getStoreDb()!;
         db.prepare("UPDATE mytt_grants SET expires_at = ? WHERE id = ?").run(
             new Date(Date.now() - 1000).toISOString(),

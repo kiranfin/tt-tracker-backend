@@ -12,8 +12,9 @@ import { getRequiredAppUserId } from "../appUser.js";
 import { deleteAccount } from "../services/account.js";
 import { handleApiError } from "../utils/errors.js";
 
-// Die Form (Länge, erlaubte Zeichen, Mindestlänge) prüft der authStore mit eigenen Fehlercodes. Hier steht nur,
-// dass die Felder Text sind, damit ein zu kurzer Wert nicht als allgemeines "Ungültige Eingabe" endet.
+// The shape (length, allowed characters, minimum length) is checked by the authStore with its own error
+// codes. Here we only check that the fields are text, so a value that is too short does not end as a generic
+// "invalid input".
 const LoginBodySchema = z.object({
     username: z.string().max(200),
     password: z.string().max(200)
@@ -26,7 +27,7 @@ const DeleteAccountBodySchema = z.object({
 const RegisterBodySchema = z.object({
     username: z.string().max(200),
     password: z.string().max(200),
-    // Leer gilt wie nicht angegeben, sonst scheitert die Registrierung an einem leeren Feld.
+    // Empty counts as not given, otherwise the registration fails on an empty field.
     email: z
         .string()
         .max(320)
@@ -127,7 +128,7 @@ export async function authRoutes(app: FastifyInstance) {
         }
     });
 
-    // Konto endgültig löschen. Das Passwort muss noch einmal stimmen, ein gestohlenes Token reicht nicht.
+    // Delete the account for good. The password must match once more, a stolen token is not enough.
     app.delete("/api/auth/me", async (request, reply) => {
         try {
             const userId = getRequiredAppUserId(request);

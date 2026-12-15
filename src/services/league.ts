@@ -78,7 +78,7 @@ export function getLeagueTableData(params: LeagueRef) {
             params.filter
         ),
         load: () => getLeagueTable(params),
-        // Die Tabelle ändert sich nur nach Spieltagen: das Fenster kommt aus dem Liga Spielplan.
+        // The table only changes after match days: the window comes from the league schedule.
         freshContext: () => ({
             matchWindow: matchWindowFromCachedSchedule<LeagueScheduleResponse>(
                 leagueScheduleKey(params),

@@ -1,8 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 /**
- * Welche Datenart (siehe policies.ts) einen Upstream Request ausgelöst hat. Die Services setzen sie beim
- * Laden, damit /debug/status zeigen kann, wofür das Budget verbraucht wird.
+ * Which data kind (see policies.ts) triggered an upstream request. The services set it while loading so
+ * /debug/status can show what the budget is used for.
  */
 const storage = new AsyncLocalStorage<string>();
 

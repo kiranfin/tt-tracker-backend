@@ -3,13 +3,13 @@ import { dirname, resolve } from "node:path";
 
 const LOG_FILE = resolve(process.env.TTTRACKER_LOG_FILE ?? "logs/requests.jsonl");
 
-// Größe, ab der die Datei weitergereicht wird (requests.jsonl.1, .2, ...), und wie viele alte Dateien bleiben.
+// Size at which the file is rotated (requests.jsonl.1, .2, ...), and how many old files are kept.
 const MAX_BYTES = Number(process.env.TTTRACKER_LOG_MAX_BYTES) > 0 ? Number(process.env.TTTRACKER_LOG_MAX_BYTES) : 20 * 1024 * 1024;
 const KEEP_FILES = Number(process.env.TTTRACKER_LOG_KEEP_FILES) > 0 ? Math.floor(Number(process.env.TTTRACKER_LOG_KEEP_FILES)) : 3;
 
 let directoryReady = false;
 let currentBytes: number | null = null;
-// Schreibvorgänge nacheinander, damit eine Rotation nie mitten in einem Anhängen passiert.
+// Writes happen one after another so a rotation never happens in the middle of an append.
 let queue: Promise<void> = Promise.resolve();
 
 async function ensureLogDirectory() {
@@ -23,8 +23,8 @@ async function ensureLogDirectory() {
 }
 
 /**
- * Schiebt die Dateien weiter: file.(n-1) wird file.n, die aktuelle Datei wird file.1, die älteste fällt weg.
- * Danach beginnt eine neue, leere Datei.
+ * Shifts the files: file.(n-1) becomes file.n, the current file becomes file.1, the oldest drops out. A new,
+ * empty file starts afterwards.
  */
 export async function rotateLogFiles(file: string, keep: number) {
     await rm(`${file}.${keep}`, { force: true });

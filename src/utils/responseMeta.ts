@@ -5,7 +5,7 @@ export function buildMeta(
     extra?: Record<string, unknown>
 ) {
     return {
-        // "relay" ist nur eine Herkunft (origin): für die App ist ein frisch geladener Wert weiter "upstream".
+        // "relay" is only an origin: for the app a freshly loaded value is still "upstream".
         source: result.source === "relay" ? "upstream" : result.source,
         origin: result.origin,
         fetchedAt: result.fetchedAt,

@@ -13,7 +13,7 @@ import { RemixContextParseError, type JsonRecord } from "../src/sources/html/rem
 import { RelayRequiredError, UpstreamError } from "../src/upstream/errors.js";
 import { parseUpstream } from "../src/upstream/parse.js";
 
-// Aufgebaut wie die echten Loader (Vereinsseite und Meldung, geprüft 2026-11-21), Namen und IDs erfunden.
+// Built like the real loaders (club page and lineup, checked 2026-11-21), names and IDs made up.
 const TEAM_ID = "3000001";
 
 const clubTeamsLoader = {
@@ -60,7 +60,7 @@ const clubTeamsLoader = {
     error: null
 };
 
-// Der Loader scheitert komplett, wenn der NU Feed für die Spieltermine streikt.
+// The loader fails completely when the NU feed for the match dates acts up.
 const clubTeamsLoaderFeedError = {
     data: null,
     season: "26--27",
@@ -124,7 +124,7 @@ function pageWithContext(routeId: string, data: unknown) {
     });
 }
 
-/** Simuliert myTT: API gestört (503), Seiten nach Pfad. Gibt die abgerufenen Pfade zurück. */
+/** Simulates myTT: API down (503), pages by path. Returns the fetched paths. */
 async function withMockedMytt<T>(run: (requested: string[]) => Promise<T>): Promise<T> {
     const { resetBreakersForTests } = await import("../src/upstream/rateLimiter.js");
 

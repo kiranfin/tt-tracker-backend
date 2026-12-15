@@ -18,8 +18,8 @@ export function parseRemixContextFromHtml(html: string): JsonRecord {
     const start = html.indexOf(REMIX_MARKER);
 
     if (start < 0) {
-        // React Router 7 liefert die Loader Daten als turbo-stream statt als JSON.
-        // Das wird hier erkannt, damit das Log den Grund für den Ausfall nennt.
+        // React Router 7 delivers loader data as turbo-stream instead of JSON. This is detected here so the
+        // log names the reason for the outage.
         if (html.includes(REACT_ROUTER_MARKER)) {
             throw new RemixContextParseError(
                 "Page uses window.__reactRouterContext (React Router 7 turbo-stream), which is not supported yet."
@@ -74,9 +74,9 @@ export function getRemixLoaderData(context: JsonRecord): JsonRecord {
 }
 
 /**
- * Liefert die Loader Daten einer Route. `routeId` ist derselbe Wert, den `?_data=` erwartet,
- * z.B. "routes/click-tt+/$association+/$season+/$type+/$groupname.gruppe.$urlid+/tabelle.$filter".
- * Fallback: nur das letzte Segment ("/tabelle.$filter"), falls sich der Pfad davor ändert.
+ * Returns the loader data of a route. `routeId` is the same value that `?_data=` expects, e.g.
+ * "routes/click-tt+/$association+/$season+/$type+/$groupname.gruppe.$urlid+/tabelle.$filter". Fallback: only
+ * the last segment ("/tabelle.$filter") in case the path before it changes.
  */
 export function getRemixRouteData(params: {
     loaderData: JsonRecord;

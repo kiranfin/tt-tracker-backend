@@ -19,9 +19,9 @@ function teamKey(params: TeamKeyParts) {
 }
 
 /**
- * Alle Cache Keys an einer Stelle. Das Format ist stabil: der Cache wird auf die Platte gesichert,
- * ein geändertes Format verwirft die gesicherten Einträge. Ändert sich die Form der Daten, die
- * Version im Key hochziehen (siehe leagueRegions).
+ * All cache keys in one place. The format is stable: the cache is persisted to disk and a changed format
+ * discards the persisted entries. If the shape of the data changes, bump the version in the key (see
+ * leagueRegions).
  */
 export const cacheKeys = {
     playerSearch: (query: string, page: number, pagesize: number) =>
@@ -33,17 +33,17 @@ export const cacheKeys = {
     playerTtrHistory: (nuid: string) => `player-ttr-history:${nuid}`,
     playerTtrEstimate: (nuid: string, organization: string, clubNumber: string, name?: string) =>
         `player-ttr-estimate:${nuid}:${organization}:${clubNumber}:${name ?? ""}`,
-    // normalizedId: Spieler ID ohne NU Präfix.
+    // normalizedId: player ID without the NU prefix.
     playerClub: (normalizedId: string) => `player-club:${normalizedId}`,
 
     clubHead: (organization: string, clubNumber: string) =>
         `club-head:${organization}:${clubNumber}`,
-    // Der Slug ändert die Daten nicht, deshalb nicht im Key.
+    // The slug does not change the data, so it is not part of the key.
     clubInfo: (organization: string, clubNumber: string, season: string) =>
         `club-info:${organization}:${clubNumber}:${season}`,
     clubTeams: (organization: string, clubNumber: string) =>
         `club-teams:${organization}:${clubNumber}`,
-    // Mannschaftsmeldung eines Wettbewerbs (nur HTML Fallback der Teamspieler).
+    // Team lineup of a competition (only the HTML fallback of the team players).
     clubLineup: (params: {
         organization: string;
         clubNumber: string;
@@ -52,7 +52,7 @@ export const cacheKeys = {
         half: string;
     }) =>
         `club-lineup:${params.organization}:${params.clubNumber}:${params.season}:${params.contestType}:${params.half}`,
-    // Der Vereinsname gehört bewusst nicht in den Key (verschiedene Schreibweisen, ein Eintrag).
+    // The club name is deliberately not part of the key (different spellings, one entry).
     clubPlayers: (organization: string, clubNumber: string, androClubNr?: string) =>
         [
             "club-players-andro",
@@ -60,7 +60,7 @@ export const cacheKeys = {
             clubNumber.trim(),
             androClubNr?.trim() ?? ""
         ].join(":"),
-    // Zweiter Eintrag, wenn die Andro Nummer nur über den Namen aufzulösen war.
+    // Second entry when the Andro number could only be resolved by name.
     clubPlayersByName: (baseKey: string, clubName: string) =>
         `${baseKey}:${clubName.toLowerCase()}`,
     clubSchedule: (params: {
@@ -82,7 +82,7 @@ export const cacheKeys = {
         ].join(":"),
     androClubNr: (organization: string, clubNumber: string) =>
         `andro-club-nr:${organization.toUpperCase()}:${clubNumber}`,
-    // Der Filter ist schon geprüft und auf erlaubte Werte begrenzt, daher stehen alle Felder im Key.
+    // The filter is already validated and limited to allowed values, so all fields are part of the key.
     androRanking: (
         filter: {
             country: string;
@@ -107,7 +107,7 @@ export const cacheKeys = {
             chunk
         ].join(":"),
 
-    // v2: ältere Einträge enthalten bei weiterleitenden Verbänden Gruppen statt Ebenen.
+    // v2: older entries contain groups instead of levels for associations that redirect.
     leagueRegions: (association: string, season: string) =>
         `league-regions:v2:${association}:${season}`,
     leagueClasses: (
@@ -146,7 +146,7 @@ export const cacheKeys = {
     eventsDetail: (id: string) => `events:detail:${id.toLowerCase()}`
 };
 
-// Erstes Segment eines Keys zur Datenart (policies.ts). Gegenstück zu den Builder Funktionen oben.
+// First segment of a key, mapping to the data kind (policies.ts). Counterpart of the builder functions above.
 const KIND_BY_PREFIX: Record<string, string> = {
     players: "PLAYER_SEARCH",
     clubs: "CLUB_SEARCH",
@@ -174,7 +174,7 @@ const KIND_BY_PREFIX: Record<string, string> = {
     "meeting-live": "MEETING"
 };
 
-/** Datenart eines Cache Keys, null für unbekannte Keys. */
+/** Data kind of a cache key, null for unknown keys. */
 export function kindOfKey(key: string): string | null {
     const [prefix, second] = key.split(":");
 
@@ -182,5 +182,5 @@ export function kindOfKey(key: string): string | null {
         return second === "list" ? "EVENTS_LIST" : second === "detail" ? "EVENTS_DETAIL" : null;
     }
 
-    return KIND_BY_PREFIX[prefix!] ?? null;
+    return KIND_BY_PREFIX[prefix] ?? null;
 }

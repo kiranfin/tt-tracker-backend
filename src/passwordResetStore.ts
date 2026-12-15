@@ -29,10 +29,6 @@ const TOKEN_TTL_MS = 60 * 60 * 1000;
 
 const withStoreLock = createLock();
 
-function nowIso() {
-    return new Date().toISOString();
-}
-
 function hashToken(rawToken: string) {
     return crypto.createHash("sha256").update(rawToken).digest("hex");
 }

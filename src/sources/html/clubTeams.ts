@@ -5,11 +5,9 @@ function asRecord(value: unknown): JsonRecord | null {
 }
 
 /**
- * Loader Daten der Vereinsseite `mannschaften` in die Form von `/api/ttr/teams` ({ data: Mannschaften }).
- * Die Zeilen unter `teams_list.club_teams` haben dieselben Felder wie die API, dazu `team_nr` und `contest_type`.
+ * Loader data of the club page `mannschaften` in the shape of `/api/ttr/teams` ({ data: teams }). The rows under `teams_list.club_teams` have the same fields as the API, plus `team_nr` and `contest_type`.
  *
- * Der Loader holt nebenbei Spieltermine (`meetings_excerpt`) aus dem NU Feed. Scheitert der, kommt `data: null`
- * mit einem Fehler (PT500), obwohl die Mannschaften selbst lesbar wären. Das ist dann ein Lesefehler.
+ * The loader also fetches match dates (`meetings_excerpt`) from the NU feed. If that fails, `data: null` comes with an error (PT500) although the teams themselves would be readable. That is then a read error.
  */
 export function clubTeamsPageToApiResponse(routeData: JsonRecord): { data: unknown[]; error: null } {
     const data = asRecord(routeData.data);
@@ -23,11 +21,9 @@ export function clubTeamsPageToApiResponse(routeData: JsonRecord): { data: unkno
 }
 
 /**
- * Mannschaftsmeldung (`meldungendetails`) in die Form von `/api/ttr/team/players`: nur die Spieler der
- * Mannschaft `teamNumber`, nach Rang sortiert, mit denselben Feldnamen wie die API.
+ * Team lineup (`meldungendetails`) in the shape of `/api/ttr/team/players`: only the players of team `teamNumber`, sorted by rank, with the same field names as the API.
  *
- * `data.team` ist null, solange die Meldung für die Halbserie nicht freigegeben ist (z.B. Rückrunde im Herbst).
- * Das liefert eine leere Liste, kein Fehler. Fehlt `data` ganz, ist es ein Lesefehler.
+ * `data.team` is null as long as the lineup for the half of the season is not released (e.g. second half in autumn). That returns an empty list, no error. If `data` is missing entirely, it is a read error.
  */
 export function teamLineupToApiResponse(
     routeData: JsonRecord,

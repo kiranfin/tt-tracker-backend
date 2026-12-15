@@ -13,13 +13,13 @@ import { DATA_POLICIES, getFreshMs } from "../policies.js";
 import type { ClubPlayersResponse, ClubScheduleResponse } from "../schemas.js";
 import { runWithDataKind } from "../upstream/dataKind.js";
 import { getRelayState } from "../upstream/relay.js";
+import { clubScheduleEntries } from "../utils/clubSchedule.js";
 import { getCurrentSeasonSegment } from "../utils/season.js";
 import { scheduleBackground } from "./jobs.js";
 import { readByPolicy, type ServiceResult } from "./read.js";
 
-const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Merkzettel für die aufgelöste Andro Vereinsnummer, abgelegt im normalen Cache. */
+/** Small lookup for the resolved Andro club number, stored in the normal cache. */
 const androClubNrStore: ResolvedAndroClubNrStore = {
     get: (organization, clubNumber) =>
         peekCached<string>(cacheKeys.androClubNr(organization, clubNumber)),
@@ -31,7 +31,7 @@ const androClubNrStore: ResolvedAndroClubNrStore = {
         )
 };
 
-// Kopf (Logo) pro Verein, saisonunabhängig gecacht. Info Seite und Logo Endpoint teilen sich den Eintrag.
+// Head (logo) per club, cached independent of the season. Info page and logo endpoint share the entry.
 function readClubHead(organization: string, clubNumber: string, season = getCurrentSeasonSegment()) {
     return readByPolicy({
         kind: "CLUB_HEAD",
@@ -41,23 +41,18 @@ function readClubHead(organization: string, clubNumber: string, season = getCurr
 }
 
 export type ClubLogoResult = {
-    // { "TTBW:2055064": url | null }, null heißt: Verein hat kein Logo.
+    // { "TTBW:2055064": url | null }, null means: the club has no logo.
     logos: Record<string, string | null>;
-    // Vereine, deren Logo noch fehlt. Sie werden im Hintergrund geladen, die App fragt später erneut.
+    // Clubs whose logo is still missing. They are loaded in the background, the app asks again later.
     pending: string[];
 };
 
 /**
- * Logos für mehrere Vereine. Liefert, was schon im Cache liegt.
+ * Logos for several clubs. Returns what is already in the cache.
  *
- * Ohne Device Relay werden fehlende (oder abgelaufene) Logos als Hintergrundjobs eingeplant, eine Antwort
- * löst dann nie mehr als null Abrufe aus.
+ * Without device relay, missing (or expired) logos are scheduled as background jobs, so a response never triggers more than zero fetches.
  *
- * Mit Device Relay laufen keine Server Jobs (sie liefen am Relay vorbei und kosteten die Server IP). Stattdessen
- * werden die ersten `relay.logoHeadsPerCall` Vereine ohne brauchbaren Eintrag über das Handy geholt: Fehlt die
- * Antwort in der Inbox, steht der Request in relay.misses und die App holt ihn. Die Reihenfolge ist stabil,
- * beim nächsten Abruf sind dieselben Vereine wieder die ersten fehlenden. Danach ist der Deckel erreicht, es
- * entstehen keine neuen Misses, und der Rest folgt bei einem späteren Abruf.
+ * With device relay no server jobs run (they would bypass the relay and cost the server IP). Instead the first `relay.logoHeadsPerCall` clubs without a usable entry are fetched through the phone: if the answer is missing in the inbox, the request is in relay.misses and the app fetches it. The order is stable, at the next call the same clubs are the first missing ones again. After that the cap is reached, no new misses arise, and the rest follows at a later call.
  */
 export async function getClubLogos(refs: string[]): Promise<ClubLogoResult> {
     const logos: Record<string, string | null> = {};
@@ -95,8 +90,8 @@ export async function getClubLogos(refs: string[]): Promise<ClubLogoResult> {
 
                 continue;
             } catch {
-                // RelayRequiredError: der Miss steht in relay.misses und geht mit der Antwort an die App.
-                // Ein anderer Fehler: der Verein bleibt offen.
+                // RelayRequiredError: the miss is in relay.misses and goes to the app with the answer.
+                // Another error: the club stays open.
             }
         }
 
@@ -133,8 +128,8 @@ export function getClubTeamList(params: { organization: string; clubNumber: stri
 }
 
 /**
- * Sucht im Hintergrund die Andro Vereinsnummer und legt bei Erfolg die vollständige Liste unter
- * dem Key ab, unter dem die unaufgelöste (leere) Liste zuletzt geliefert wurde.
+ * Looks up the Andro club number in the background and, on success, stores the complete list under the key
+ * under which the unresolved (empty) list was last delivered.
  */
 function scheduleCandidateSearch(
     key: string,
@@ -157,8 +152,8 @@ function scheduleCandidateSearch(
 }
 
 /**
- * Vereinsliste aus der Andro Rangliste über den Cache. Eine Stelle für den Cache Key, damit die
- * Vereinsroute und die Rating Suche denselben Eintrag nutzen (der Vereinsname gehört nicht in den Key).
+ * Club list from the Andro ranking through the cache. One place for the cache key so the club route and the
+ * rating search use the same entry (the club name is not part of the key).
  */
 export async function getClubPlayerList(params: {
     organization: string;
@@ -176,15 +171,15 @@ export async function getClubPlayerList(params: {
                 getClubPlayersFromAndroRanking({
                     ...params,
                     resolved: androClubNrStore,
-                    // Die Kandidatensuche kostet bis zu 8 Abrufe: nie, während ein Nutzer wartet.
+                    // The candidate search costs up to 8 fetches: never while a user is waiting.
                     deferCandidateSearch: () => scheduleCandidateSearch(key, params)
                 })
         });
 
     const result = await read(baseKey);
 
-    // Ohne Namen lässt sich die Andro Vereinsnummer beim ersten Abruf manchmal nicht auflösen. Eine
-    // leere Liste von so einem Aufruf soll nicht die Aufrufer blockieren, die den Namen mitbringen.
+    // Without a name the Andro club number sometimes cannot be resolved on the first fetch. An empty list
+    // from such a call must not block the callers that bring the name.
     const clubName = params.clubName?.trim();
 
     if (result.value.data.length === 0 && clubName && !params.androClubNr?.trim()) {
@@ -194,7 +189,7 @@ export async function getClubPlayerList(params: {
     return result;
 }
 
-/** Vereinsspielplan über den Cache. Die Club Route und die TTR Schätzung teilen sich den Eintrag. */
+/** Club schedule through the cache. The club route and the TTR estimate share the entry. */
 export function getClubScheduleData(params: {
     organization: string;
     clubNumber: string;
@@ -210,16 +205,11 @@ export function getClubScheduleData(params: {
     });
 }
 
-/** Alle Spiele des Spielplans, je nach Antwort flach in `meetings` oder unter Datumsschlüsseln. */
+/** All matches of the schedule, flat in `meetings` or under date keys depending on the response. */
 export function getClubScheduleMeetings(schedule: ClubScheduleResponse): Record<string, unknown>[] {
     const data = schedule.data as Record<string, unknown>;
 
-    const flat = Array.isArray(data.meetings) ? data.meetings : [];
-    const dated = Object.entries(data)
-        .filter(([key]) => DATE_KEY.test(key))
-        .flatMap(([, list]) => (Array.isArray(list) ? list : []));
-
-    return [...flat, ...dated].filter(
+    return clubScheduleEntries(data).filter(
         (meeting): meeting is Record<string, unknown> =>
             typeof meeting === "object" && meeting !== null && !Array.isArray(meeting)
     );

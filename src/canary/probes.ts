@@ -45,17 +45,17 @@ import {
 export type CanaryProbe = {
     name: string;
     path: string;
-    // Enthält `_data=<routeId>` für den JSON Weg.
+    // Contains `_data=<routeId>` for the JSON path.
     searchParams: URLSearchParams;
     routeId: string;
     extraHeaders?: Record<string, string>;
-    // Prüfung der Daten gegen Schema und Plausibilitätsregeln. Wirft bei Verstoß.
+    // Checks the data against the schema and plausibility rules. Throws on a violation.
     check: (value: unknown, source: string) => void;
-    // Zusätzliche Prüfung gegen die Webseite, liefert Gründe für eine Abweichung.
+    // Additional check against the web page, returns reasons for a difference.
     compareWithPage?: (params: { html: string; routeData: JsonRecord }) => string[];
 };
 
-// Alte Saison: die Daten ändern sich nicht mehr, ein Unterschied kommt vom Format, nicht von neuen Spielen.
+// Old season: the data no longer changes, so a difference comes from the format, not from new matches.
 const SEASON = "25--26";
 const LEAGUE = { association: "TTBW", season: SEASON, groupId: "494678" };
 const TEAM = {
@@ -70,7 +70,7 @@ const ANDRO = { organization: "TTBW", androClubNr: "2055064" };
 const dataParam = (routeId: string, extra?: Record<string, string>) =>
     new URLSearchParams({ _data: routeId, ...extra });
 
-// Ligatabelle: der Parser der sichtbaren Tabelle muss zu den Loader Daten passen.
+// League table: the parser of the visible table must match the loader data.
 function compareLeagueTableWithHtml(params: { html: string; routeData: JsonRecord }) {
     const loader = normalizeFrontendLeagueTableResponse(params.routeData).data;
     const visible = parseLeagueTableFromHtmlTable(params.html).data;
@@ -159,7 +159,7 @@ export const CANARY_PROBES: CanaryProbe[] = [
             validateClubSchedule(parseUpstream(ClubScheduleResponseSchema, value, source), source);
         }
     },
-    // Fallback der Vereinsmannschaften: die Liste ist immer die aktuelle, egal welche Saison im Pfad steht.
+    // Club teams fallback: the list is always the current one, whatever season is in the path.
     {
         name: "club_teams",
         path: buildClubContextPath({ ...CLUB, clubSlug: "x", page: "mannschaften" }),
@@ -181,7 +181,7 @@ export const CANARY_PROBES: CanaryProbe[] = [
             }
         }
     },
-    // Fallback der Teamspieler: Mannschaftsmeldung der alten Vorrunde.
+    // Team players fallback: lineup of the old first half of the season.
     {
         name: "team_lineup",
         path: buildClubLineupPath({

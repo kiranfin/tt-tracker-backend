@@ -76,8 +76,8 @@ function withPromotionStates(table: LeagueTableResponse): LeagueTableResponse {
     };
 }
 
-// Primär die Loader Daten der Seite (gleiche Felder wie die API). Nur wenn die fehlen oder nicht
-// mehr passen, die sichtbare Tabelle lesen: dieser Parser ist unabhängig vom Loader Format.
+// Primarily the loader data of the page (same fields as the API). Only if they are missing or no longer fit,
+// read the visible table: this parser is independent of the loader format.
 async function getLeagueTableFromPage(path: string): Promise<LeagueTableResponse> {
     const html = await fetchHtmlPage({ path });
 
@@ -141,7 +141,7 @@ export async function getLeagueTable(params: {
 
     return fetchWithFallback({
         name: "league_table",
-        // Die Seite hat einen eigenen Parser (sichtbare Tabelle), der vom Loader Format unabhängig ist.
+        // The page has its own parser (visible table) that is independent of the loader format.
         fallbackOnFormatError: true,
         primary: () => getLeagueTableFromApi(path, searchParams),
         fallback: () => getLeagueTableFromPage(path)

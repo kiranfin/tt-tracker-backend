@@ -42,25 +42,26 @@ const DEFAULT_USER_AGENT =
     "Mozilla/5.0 (compatible; TischtennisTracker/1.0)";
 
 /**
- * Alle Einstellungen für myTischtennis und Cache, einmal beim Start gelesen.
- * `dotenv/config` muss vorher geladen sein (erster Import in server.ts).
+ * All settings for myTischtennis and the cache, read once at startup.
+ * `dotenv/config` must be loaded before (first import in server.ts).
  */
 export const config = {
     upstream: {
         enabled: process.env.MYTT_UPSTREAM_ENABLED !== "false",
         baseUrl: process.env.MYTT_BASE_URL ?? "https://www.mytischtennis.de",
-        // Hängt die Datenbank von myTischtennis, kommt nach dieser Zeit der Cache statt einer Antwort.
+        // If the database behind myTischtennis hangs, the cache is served after this time instead of an
+        // answer.
         requestTimeoutMs: readNumber("MYTT_REQUEST_TIMEOUT_MS", 8 * SECOND_MS, 1),
         htmlFallbackEnabled: readBoolean("MYTT_HTML_FALLBACK_ENABLED", true),
-        // Nur Entwicklung: lässt die JSON API absichtlich scheitern, um den HTML Fallback zu testen.
+        // Development only: makes the JSON API fail on purpose to test the HTML fallback.
         forceApiFailure:
             process.env.NODE_ENV !== "production" &&
             readBoolean("MYTT_FORCE_API_FAILURE", false),
-        // Nur Entwicklung: tut so, als leite myTischtennis auf /verify um (ohne echten Request).
+        // Development only: pretends myTischtennis redirects to /verify (without a real request).
         forceChallenge:
             process.env.NODE_ENV !== "production" &&
             readBoolean("MYTT_FORCE_CHALLENGE", false),
-        // Ehrlicher User Agent für alle Requests an myTischtennis (JSON und HTML), eine Quelle.
+        // Honest user agent for all requests to myTischtennis (JSON and HTML), one source.
         userAgent: DEFAULT_USER_AGENT,
         html: {
             timeoutMs: readNumber("MYTT_HTML_TIMEOUT_MS", 5 * SECOND_MS, 1),
@@ -71,34 +72,33 @@ export const config = {
 
     throttle: {
         maxConcurrent: Math.floor(readNumber("MYTT_MAX_CONCURRENT", 2, 1)),
-        // 150 ms (bis zu 6 bis 7 Requests pro Sekunde) hat trotz freiem Kontingent 429 ausgelöst.
-        // Gleichmäßig und langsam wirkt weniger verdächtig als kurze Bursts.
+        // 150 ms (up to 6 to 7 requests per second) triggered 429 despite free quota. Steady and slow looks
+        // less suspicious than short bursts.
         minIntervalMs: readNumber("MYTT_MIN_INTERVAL_MS", 1000),
-        // Bremst myTischtennis mit 429, wächst das Intervall bis hierhin und schrumpft danach wieder.
+        // If myTischtennis answers 429, the interval grows up to this value and shrinks again afterwards.
         maxIntervalMs: readNumber("MYTT_MAX_INTERVAL_MS", 3000),
         queueTimeoutMs: readNumber("MYTT_QUEUE_TIMEOUT_MS", 20 * SECOND_MS, 1),
         maxQueueLength: 200,
-        // Hintergrundarbeit (TTR Schätzung, Canary) darf länger warten, Nutzer gehen vor.
+        // Background work (TTR estimate, canary) may wait longer, users go first.
         backgroundQueueTimeoutMs: readNumber("MYTT_BACKGROUND_QUEUE_TIMEOUT_MS", 60 * SECOND_MS, 1),
         maxBackgroundQueueLength: 200
     },
 
-    // Eigenes Budget im rollenden 30 Minuten Fenster (myTischtennis erlaubt 360, wir nutzen höchstens ein
-    // Viertel). Hintergrundarbeit (Aktualisierungen, Logos, Canary) darf nur einen Anteil davon nutzen,
-    // der Rest bleibt für Cache Misses, auf die ein Nutzer wartet. 0 schaltet das Budget ab.
+    // Own budget in the rolling 30 minute window (myTischtennis allows 360, we use at most a quarter).
+    // Background work (refreshes, logos, canary) may only use a share of it, the rest stays for cache misses
+    // a user is waiting for. 0 switches the budget off.
     budget: {
         per30Min: Math.floor(readNumber("MYTT_BUDGET_PER_30MIN", 90)),
         backgroundShare: Math.min(1, readNumber("MYTT_BACKGROUND_SHARE", 0.6)),
-        // Pro Datenart gekappt, damit eine Art das Budget nie allein leert. Laufende Spielberichte (viele
-        // Zuschauer, mehrere Spiele) dürfen höchstens 30 von 90 verbrauchen, für alles andere bleiben 60.
-        // 0 hebt die Kappung auf.
+        // Capped per data kind so one kind can never drain the budget alone. Running match reports (many
+        // viewers, several matches) may use at most 30 of 90, 60 stay for everything else. 0 lifts the cap.
         kindLimits: {
             MEETING: Math.floor(readNumber("MYTT_BUDGET_MEETING_PER_30MIN", 30))
         } as Record<string, number>
     },
 
-    // myTischtennis meldet sein Kontingent im `ratelimit` Header (aktuell 360 pro 30 Minuten).
-    // Bleiben nur noch so viele übrig, pausieren wir bis zum Reset, statt in einen 429 zu laufen.
+    // myTischtennis reports its quota in the `ratelimit` header (currently 360 per 30 minutes). If only this
+    // many remain, we pause until the reset instead of running into a 429.
     quotaReserve: Math.floor(readNumber("MYTT_QUOTA_RESERVE", 10)),
 
     breaker: {
@@ -107,49 +107,51 @@ export const config = {
         serverErrorThreshold: Math.floor(readNumber("MYTT_BREAKER_5XX_THRESHOLD", 3, 1))
     },
 
-    // myTischtennis leitet auf /verify (Captcha) um: Pause für beide Lanes, danach eine einzelne Probe.
-    // Jede erneute Challenge verdoppelt die Pause bis zum Maximum.
+    // myTischtennis redirects to /verify (captcha): pause for both lanes, then a single probe. Every further
+    // challenge doubles the pause up to the maximum.
     challenge: {
         baseBackoffMs: readNumber("MYTT_CHALLENGE_PAUSE_MS", 6 * HOUR_MS, 1),
         maxBackoffMs: readNumber("MYTT_CHALLENGE_MAX_PAUSE_MS", 24 * HOUR_MS, 1)
     },
 
-    // Device Relay: Bei einem Cache Miss holt das Handy die Rohdaten bei myTischtennis und lädt sie hoch.
-    // Das Backend kennt weiter allein die URLs, parst, validiert und cacht.
+    // Device relay: on a cache miss the phone fetches the raw data from myTischtennis and uploads it. The
+    // backend alone still knows the URLs, parses, validates and caches.
     relay: {
         enabled: readBoolean("RELAY_ENABLED", true),
-        // true: nur eingeloggte App Nutzer dürfen hochladen. false: anonyme Geräte zählen über ihre IP.
+        // true: only logged-in app users may upload. false: anonymous devices are counted by their IP.
         requireAuth: readBoolean("RELAY_REQUIRE_AUTH", false),
         inboxTtlMs: readNumber("RELAY_INBOX_TTL_MS", 2 * MINUTE_MS, 1),
         maxBodyBytes: readNumber("RELAY_MAX_BODY_BYTES", 1_500_000, 1),
         maxResponsesPerUpload: 8,
-        // Inbox und Tickets zusammen.
+        // Inbox and tickets together.
         maxEntries: 300,
         uploadsPer30Min: Math.floor(readNumber("RELAY_UPLOADS_PER_30MIN", 240, 1)),
-        // So viele Vereinsköpfe (Logos) holt ein Abruf von /api/clubs/logos über das Handy. 0 schaltet es ab.
+        // How many club heads (logos) one call of /api/clubs/logos fetches through the phone. 0 switches it
+        // off.
         logoHeadsPerCall: Math.floor(readNumber("RELAY_LOGO_HEADS_PER_CALL", 3)),
-        // Untere Grenze für das Höchstalter, das die App mit x-tt-max-age verlangen darf. So wird derselbe
-        // Eintrag über alle Nutzer hinweg höchstens so oft neu geholt.
+        // Lower limit for the maximum age the app may demand with x-tt-max-age. This way the same entry is
+        // refetched at most this often across all users.
         minMaxAgeMs: readNumber("RELAY_MIN_MAX_AGE_MS", 5 * MINUTE_MS, 1)
     },
 
     features: {
-        // Die TTR Schätzung erzeugt viele myTT Requests (Spielberichte), vorerst aus.
+        // The TTR estimate causes many myTT requests (match reports), switched off for now.
         ttrEstimate: readBoolean("TTR_ESTIMATE_ENABLED", false)
     },
 
-    // Täglicher Abgleich API gegen Webseite auf festen alten Saison Seiten. 0 = aus (lokal).
+    // Daily comparison of API against web page on fixed pages of an old season. 0 = off (local).
     canary: {
         intervalHours: readNumber("CANARY_INTERVAL_HOURS", 0),
         alertEmail: process.env.TTTRACKER_ALERT_EMAIL?.trim() || undefined
     },
 
-    // Kontakt für die öffentlichen Seiten (z.B. Hinweis zum Löschen des Kontos). Ohne Wert steht ein Platzhalter da.
+    // Contact for the public pages (e.g. the note on deleting the account). Without a value a placeholder is
+    // shown.
     contact: {
         email: process.env.TTTRACKER_CONTACT_EMAIL?.trim() || undefined
     },
 
-    // Teilen mit Link: die Seiten unter /s/... führen in die App (Schema, Paket) oder zum Store.
+    // Sharing by link: the pages under /s/... lead into the app (scheme, package) or to the store.
     share: {
         playStoreUrl:
             process.env.TTTRACKER_PLAY_STORE_URL?.trim() ||
@@ -158,7 +160,7 @@ export const config = {
         appPackage: process.env.TTTRACKER_APP_PACKAGE?.trim() || "com.kiranfin.tttracker"
     },
 
-    // Dauerhafte Ablage (SQLite) für abgeschlossene Spielberichte und eingefrorene Gegnerwerte.
+    // Permanent store (SQLite) for finished match reports and frozen opponent ratings.
     store: {
         enabled: readBoolean("STORE_ENABLED", true),
         file:

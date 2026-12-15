@@ -5,9 +5,9 @@ import { deleteGrantsForUser, StoreUnavailableError } from "../store/grantStore.
 import { deleteSnapshot } from "../store/snapshotStore.js";
 
 /**
- * Löscht ein Konto mit allem, was daran hängt: Cookie und alte Freigaben aus der Sitzungsdatei, Freigaben
- * (gegebene und erhaltene), geteilter Stand, offene Reset Links und zuletzt das Konto selbst.
- * Die Reihenfolge ist wichtig: Die Sitzungsdatei zuerst, sonst übernimmt sie alte Freigaben erneut in die Ablage.
+ * Deletes an account with everything attached to it: cookie and old grants from the session file, grants
+ * (given and received), shared state, open reset links and finally the account itself. The order matters: the
+ * session file first, otherwise it imports old grants into the store again.
  */
 export async function deleteAccount(userId: string): Promise<boolean> {
     await deleteMyttDataForUser(userId);
@@ -16,7 +16,7 @@ export async function deleteAccount(userId: string): Promise<boolean> {
     try {
         deleteSnapshot(userId);
     } catch (error) {
-        // Ohne Ablage gibt es keinen geteilten Stand.
+        // Without a store there is no shared state.
         if (!(error instanceof StoreUnavailableError)) {
             throw error;
         }
