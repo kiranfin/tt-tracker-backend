@@ -20,7 +20,7 @@ import { checkPasswordResetRequest } from "../passwordResetRateLimit.js";
 import { getRequiredAppUserId } from "../appUser.js";
 import { handleApiError } from "../utils/errors.js";
 
-// Das Format der Adresse prüft die Route selbst (INVALID_EMAIL), damit die App einen eigenen Text zeigen kann.
+// The route checks the format of the address itself (INVALID_EMAIL) so the app can show its own text.
 const RequestResetBodySchema = z.object({
     email: z.string().max(320)
 });
@@ -68,8 +68,8 @@ export async function passwordResetRoutes(app: FastifyInstance) {
                 throw new InvalidEmailError();
             }
 
-            // Ob der Server Mails verschicken kann, hängt nicht von der Adresse ab. Das darf der Aufrufer also
-            // erfahren, ohne dass sich daraus ablesen lässt, welche Adressen registriert sind.
+            // Whether the server can send mail does not depend on the address. So the caller may learn it
+            // without being able to tell which addresses are registered.
             if (!isMailConfigured()) {
                 await logResetOutcome("mail_not_configured");
 
@@ -81,7 +81,8 @@ export async function passwordResetRoutes(app: FastifyInstance) {
                 });
             }
 
-            // Der Schlüssel ist die getippte Adresse, egal ob es ein Konto gibt. Die Antwort verrät also nichts.
+            // The key is the typed address, whether or not an account exists. So the response reveals
+            // nothing.
             const decision = checkPasswordResetRequest(email);
 
             if (!decision.allowed) {
@@ -132,7 +133,7 @@ export async function passwordResetRoutes(app: FastifyInstance) {
         try {
             const body = ResetPasswordBodySchema.parse(request.body);
 
-            // Vor dem Einlösen prüfen, sonst ist der Link mit einem zu kurzen Passwort verbraucht.
+            // Check before redeeming, otherwise the link is used up with a password that is too short.
             if (body.password.length < MIN_PASSWORD_LENGTH) {
                 throw new PasswordTooShortError();
             }

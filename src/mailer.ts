@@ -52,7 +52,8 @@ export function describeMailError(error: unknown): MailError {
 
     const details = (error ?? {}) as { code?: unknown; responseCode?: unknown; response?: unknown; message?: unknown };
     const responseCode = typeof details.responseCode === "number" ? details.responseCode : null;
-    const raw = String(details.response ?? details.message ?? "unknown error").slice(0, 200);
+    const rawDetail = [details.response, details.message].find((value) => typeof value === "string");
+    const raw = (typeof rawDetail === "string" ? rawDetail : "unknown error").slice(0, 200);
     const hint =
         responseCode === 535
             ? " (SMTP login rejected: check SMTP_PASS and, for web.de/GMX, enable POP3/IMAP/SMTP access in the mailbox settings)"
@@ -161,8 +162,8 @@ function escapeHtml(value: string) {
 }
 
 /**
- * Meldung an den Betreiber (TTTRACKER_ALERT_EMAIL), z.B. wenn myTischtennis das Format ändert.
- * Wirft MailNotConfiguredError, wenn keine Adresse oder kein SMTP konfiguriert ist.
+ * Message to the operator (TTTRACKER_ALERT_EMAIL), e.g. when myTischtennis changes the format.
+ * Throws MailNotConfiguredError if no address or no SMTP is configured.
  */
 export async function sendAlertEmail(subject: string, text: string): Promise<void> {
     const to = config.canary.alertEmail;

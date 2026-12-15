@@ -8,9 +8,9 @@ import type { UpstreamPriority } from "./priority.js";
 import { Throttle, type PaceChange, type Release } from "./throttle.js";
 
 /**
- * myTischtennis hat zwei getrennt ausfallende Teile: die JSON API unter /api/* (Suche, TTR,
- * Live Begegnungen, hängt an deren Datenbank) und die Webseite samt `?_data` Loadern (click-TT
- * Spielpläne, Tabellen). Hängt die API, sollen die Seiten weiter erreichbar bleiben.
+ * myTischtennis has two parts that fail separately: the JSON API under /api/* (search, TTR, live matches,
+ * depends on its database) and the web page including the `?_data` loaders (click-TT schedules, tables). If
+ * the API hangs, the pages should stay reachable.
  */
 export type UpstreamLane = "api" | "site";
 
@@ -34,7 +34,7 @@ const breakers: Record<UpstreamLane, CircuitBreaker> = {
     site: createBreaker("site")
 };
 
-// Challenge (/verify) gilt für die IP, nicht für eine Lane: ein gemeinsamer Breaker mit Probe Pflicht.
+// A challenge (/verify) applies to the IP, not to a lane: one shared breaker that requires a probe.
 const challengeBreaker = new CircuitBreaker({
     ...config.challenge,
     serverErrorThreshold: 1,
@@ -67,8 +67,8 @@ type QuotaState = {
 let lastQuota: QuotaState | null = null;
 
 /**
- * Liest den `ratelimit` Header von myTischtennis, z.B. `"360-in-30min"; r=338; t=1504`
- * (r = verbleibende Requests, t = Sekunden bis zum Reset des Fensters).
+ * Reads the `ratelimit` header of myTischtennis, e.g. `"360-in-30min"; r=338; t=1504` (r = remaining
+ * requests, t = seconds until the window resets).
  */
 export function parseRateLimitHeader(
     header: string | null | undefined,
@@ -107,8 +107,8 @@ function assertBreakerClosed(lane: UpstreamLane) {
 }
 
 /**
- * Prüft die Challenge Sperre. Liefert true, wenn dieser Request die einzige Probe nach der
- * Pause ist, sonst false. Wirft, solange die Pause läuft oder eine Probe schon unterwegs ist.
+ * Checks the challenge block. Returns true if this request is the only probe after the pause, otherwise
+ * false. Throws while the pause runs or a probe is already underway.
  */
 function admitThroughChallenge(): boolean {
     const admission = challengeBreaker.admit();
@@ -134,12 +134,9 @@ function assertStillAdmitted(probe: boolean) {
 }
 
 /**
- * Wartet auf einen freien Upstream Slot und liefert die release Funktion, die nach dem Request
- * aufgerufen werden muss. Abgelehnt wird, wenn der Breaker der Lane offen ist, die Notbremse
- * greift oder die Warteschlange voll ist.
+ * Waits for a free upstream slot and returns the release function that must be called after the request. Rejected if the breaker of the lane is open, the emergency brake applies or the queue is full.
  *
- * counted=false (z.B. /api/ttr/*) umgeht Warteschlange und Notbremse, aber nicht den Breaker:
- * hängt myTischtennis, kommt so sofort der Cache statt 15 Sekunden Warten.
+ * counted=false (e.g. /api/ttr/*) bypasses queue and emergency brake, but not the breaker: if myTischtennis hangs, the cache comes right away instead of 15 seconds of waiting.
  */
 export async function acquireUpstreamSlot(options: {
     lane: UpstreamLane;
@@ -161,7 +158,7 @@ export async function acquireUpstreamSlot(options: {
 
         const release = await throttle.acquire(options.priority);
 
-        // Während des Wartens kann ein Breaker aufgegangen sein.
+        // A breaker may have opened while waiting.
         try {
             assertBreakerClosed(options.lane);
             assertStillAdmitted(probe);
@@ -174,7 +171,7 @@ export async function acquireUpstreamSlot(options: {
 
         return release;
     } catch (error) {
-        // Die Probe wurde nie gesendet: die nächste darf es versuchen.
+        // The probe was never sent: the next one may try.
         if (probe) {
             challengeBreaker.releaseProbe();
         }
@@ -195,7 +192,7 @@ function logPaceChange(change: PaceChange | null, reason: "rate_limited" | "reco
     });
 }
 
-/** Meldet das Ergebnis eines Upstream Calls an den Breaker (auch für nicht gezählte Calls). */
+/** Reports the result of an upstream call to the breaker (also for uncounted calls). */
 export function reportUpstreamResult(
     result: UpstreamResult & {
         lane: UpstreamLane;
@@ -210,7 +207,7 @@ export function reportUpstreamResult(
         return;
     }
 
-    // Antwortet myTischtennis wieder normal, ist die Probe bestanden. Ein Netzwerkfehler sagt nichts.
+    // If myTischtennis answers normally again, the probe passed. A network error says nothing.
     if (challengeBreaker.challengeStatus().probeInFlight) {
         if (result.status !== undefined) {
             challengeBreaker.reportProbeSuccess();
@@ -225,7 +222,7 @@ export function reportUpstreamResult(
         const quota = parseRateLimitHeader(result.rateLimitHeader);
 
         if (quota) {
-            // Echtes Kontingent (360 pro 30 Minuten) gilt für die IP: beide Lanes bis zum Reset (t=).
+            // Real quota (360 per 30 minutes) applies to the IP: both lanes until the reset (t=).
             const untilResetSeconds = Math.max(1, Math.ceil((quota.resetAt - Date.now()) / 1000));
 
             for (const breaker of Object.values(breakers)) {
@@ -234,7 +231,7 @@ export function reportUpstreamResult(
 
             lastQuota = quota;
         } else {
-            // Ohne ratelimit Header ist es kein Kontingent, die andere Lane läuft weiter.
+            // Without a ratelimit header it is no quota, the other lane keeps running.
             breakers[result.lane].report(result);
         }
 
@@ -255,7 +252,7 @@ export function reportUpstreamResult(
 
     lastQuota = quota;
 
-    // Rechtzeitig vor dem 429 bis zum Ende des Fensters pausieren.
+    // Pause in time before the 429 until the end of the window.
     if (quota.remaining <= config.quotaReserve) {
         for (const breaker of Object.values(breakers)) {
             breaker.pauseFor("upstream_quota", quota.resetAt - Date.now());
@@ -263,7 +260,7 @@ export function reportUpstreamResult(
     }
 }
 
-/** Nur für Tests: alle Breaker zurück auf geschlossen. */
+/** Tests only: all breakers back to closed. */
 export function resetBreakersForTests() {
     challengeBreaker.reset();
 
@@ -273,8 +270,8 @@ export function resetBreakersForTests() {
 }
 
 /**
- * Darf Hintergrundarbeit jetzt noch `requests` Upstream Requests anstoßen? Nein, wenn eine Challenge
- * läuft, ein Breaker offen ist oder das Budget für Hintergrund nicht mehr reicht.
+ * May background work still start `requests` upstream requests now? No if a challenge is running, a breaker
+ * is open or the budget for background no longer suffices.
  */
 export function canRunBackgroundWork(requests = 1) {
     if (challengeBreaker.challengeStatus().active) {

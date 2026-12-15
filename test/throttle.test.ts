@@ -144,7 +144,7 @@ describe("RequestWindow", () => {
         );
         assert.equal(window.remainingForBackground(), 0);
 
-        // Die restlichen 4 gehören den Nutzern.
+        // The remaining 4 belong to the users.
         for (let i = 0; i < 4; i += 1) {
             window.assertAvailable("interactive");
             window.record("interactive");
@@ -179,7 +179,7 @@ describe("RequestWindow", () => {
                     error instanceof LocalRateLimitError && error.reason === "kind_budget_exhausted"
             );
 
-            // Andere Arten und Requests ohne Art sind nicht betroffen, solange das Gesamtbudget reicht.
+            // Other kinds and requests without a kind are not affected as long as the total budget suffices.
             for (let i = 0; i < 7; i += 1) {
                 window.assertAvailable("interactive", i % 2 === 0 ? "CLUB_SCHEDULE" : undefined);
                 window.record("interactive", i % 2 === 0 ? "CLUB_SCHEDULE" : undefined);
@@ -207,7 +207,7 @@ describe("RequestWindow", () => {
             } catch (error) {
                 assert.ok(error instanceof LocalRateLimitError);
                 assert.equal(error.reason, "kind_budget_exhausted");
-                // Der älteste Eintrag (t=0) verlässt das Fenster nach 30 Minuten, 6 Minuten sind vergangen.
+                // The oldest entry (t=0) leaves the window after 30 minutes, 6 minutes have passed.
                 assert.equal(error.retryAfterMs, WINDOW - 6 * 60 * 1000);
             }
 
@@ -239,7 +239,7 @@ describe("RequestWindow", () => {
             window.record("interactive", "MEETING");
             window.record("interactive", "MEETING");
 
-            // 6 von 10 für Hintergrund, die Meeting Einträge davor ändern daran nichts.
+            // 6 of 10 for background, the meeting entries before it change nothing about that.
             for (let i = 0; i < 4; i += 1) {
                 window.assertAvailable("background", "CLUB_SCHEDULE");
                 window.record("background", "CLUB_SCHEDULE");
@@ -315,14 +315,14 @@ describe("Throttle priorities", () => {
         assert.equal(held.length, 2);
         assert.equal(throttle.status().activeBackground, 2);
 
-        // Ein Nutzer findet sofort einen Platz.
+        // A user finds a place right away.
         const release = await throttle.acquire("interactive");
 
         assert.equal(throttle.status().active, 3);
 
         release();
 
-        // Die übrigen Wartenden rücken nach und werden hier nicht mehr gebraucht.
+        // The remaining waiters move up and are no longer needed here.
         while (held.length > 0) {
             held.pop()!();
             await new Promise((resolve) => setTimeout(resolve, 1));
@@ -398,7 +398,7 @@ describe("Throttle pace", () => {
         }
         assert.equal(throttle.status().currentIntervalMs, 256);
 
-        // Weiter schrumpfen bis zum Minimum, dann bleibt es dort.
+        // Keep shrinking down to the minimum, then it stays there.
         for (let i = 0; i < 25 * 10; i += 1) {
             throttle.recordSuccess();
         }

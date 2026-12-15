@@ -17,7 +17,7 @@ export function getDefaultSeasonDates(season: string) {
     };
 }
 
-// Saison wechselt zum 1. Juli, Format wie in den click-tt URLs ("26--27").
+// The season changes on 1 July, format as in the click-tt URLs ("26--27").
 export function getCurrentSeasonSegment(now = new Date()) {
     const startYear = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
     const short = (year: number) => String(year % 100).padStart(2, "0");

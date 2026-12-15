@@ -10,7 +10,7 @@ import { handleApiError, sendInvalidInput } from "../utils/errors.js";
 import { normalizeNuid } from "../utils/nuid.js";
 
 export async function snapshotRoutes(app: FastifyInstance) {
-    // Das Handy lädt den eigenen TTR und Verlauf hoch, solange der Nutzer teilt. Höchstens einmal pro Stunde.
+    // The phone uploads the own TTR and timeline while the user shares. At most once per hour.
     app.put("/api/me/mytt/snapshots", async (request, reply) => {
         try {
             const userId = getRequiredAppUserId(request);
@@ -36,7 +36,7 @@ export async function snapshotRoutes(app: FastifyInstance) {
         }
     });
 
-    // Snapshot eines Spielers, den jemand mit dem anfragenden Nutzer teilt.
+    // Snapshot of a player someone shares with the requesting user.
     app.get("/api/shared/players/:nuid", async (request, reply) => {
         try {
             const requesterUserId = getRequiredAppUserId(request);

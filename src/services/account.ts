@@ -1,9 +1,9 @@
 import { deleteAppUser } from "../authStore.js";
 
 /**
- * Löscht ein Konto mit allem, was daran hängt. Eine einzige Anweisung: Freigaben (gegebene und erhaltene),
- * geteilter Stand und offene Reset Links verschwinden per ON DELETE CASCADE mit der Zeile des Users.
- * Gibt false zurück, wenn es das Konto nicht gibt.
+ * Deletes an account with everything attached to it. A single statement: grants (given and received), shared
+ * state and open reset links disappear through ON DELETE CASCADE with the row of the user.
+ * Returns false when the account does not exist.
  */
 export function deleteAccount(userId: string): Promise<boolean> {
     return deleteAppUser(userId);

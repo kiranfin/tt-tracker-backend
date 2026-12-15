@@ -7,18 +7,15 @@ import type {
     TeamScheduleResponse
 } from "../schemas.js";
 import { UpstreamFormatError } from "../upstream/errors.js";
+import { asUnknownArray, clubScheduleEntries, DATE_KEY } from "../utils/clubSchedule.js";
 
 /**
- * Plausibilitätsprüfung nach dem Schema. Das Schema akzeptiert fast alles (alle Felder optional),
- * damit wäre eine leere oder verschobene Antwort "gültig". Hier stehen die Regeln, die bei
- * echten Daten immer gelten. Eine Verletzung heißt: das Format hat sich geändert, nicht die Daten.
+ * Plausibility check after the schema. The schema accepts almost everything (all fields optional), so an empty or shifted response would be "valid". Here are the rules that always hold for real data. A violation means: the format changed, not the data.
  *
- * Harte Regeln werfen UpstreamFormatError (der Aufrufer fällt auf eine andere Quelle oder den
- * Stale Cache zurück). Weiche Regeln (z.B. Strafpunkte) werden nur geloggt.
+ * Hard rules throw UpstreamFormatError (the caller falls back to another source or the stale cache). Soft rules (e.g. penalty points) are only logged.
  */
 
 const MAX_ISSUES = 10;
-const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -70,7 +67,7 @@ export function validateLeagueTable<T extends LeagueTableResponse>(table: T, sou
             issues.push(`${label}: team_name is missing`);
         }
 
-        // Ausgeschlossene Mannschaften stehen ohne Rang in der Tabelle.
+        // Excluded teams appear in the table without a rank.
         if (row.is_excluded !== true && toNumber(row.table_rank) === null) {
             issues.push(`${label}: table_rank is not a number`);
         }
@@ -84,7 +81,7 @@ export function validateLeagueTable<T extends LeagueTableResponse>(table: T, sou
             issues.push(`${label}: S + U + N (${won + tie + lost}) differs from Beg. (${count})`);
         }
 
-        // Strafpunkte verschieben die Punkte, daher nur eine Warnung.
+        // Penalty points shift the points, so only a warning.
         const pointsWon = toNumber(row.points_won);
 
         if (won !== null && tie !== null && pointsWon !== null && pointsWon !== 2 * won + tie) {
@@ -121,14 +118,14 @@ function checkMeetings(meetings: unknown[], source: string) {
     failIfAny(source, issues);
 }
 
-// [{ "2025-10-04": [meeting, ...] }, ...] zu einer flachen Liste.
+// [{ "2025-10-04": [meeting, ...] }, ...] to a flat list.
 export function flattenDateGroups(groups: unknown): unknown[] {
     if (!Array.isArray(groups)) {
         return [];
     }
 
     return groups.flatMap((group) =>
-        isRecord(group) ? Object.values(group).flatMap((list) => (Array.isArray(list) ? list : [])) : []
+        isRecord(group) ? Object.values(group).flatMap(asUnknownArray) : []
     );
 }
 
@@ -153,17 +150,12 @@ export function validateTeamSchedule<T extends TeamScheduleResponse>(value: T, s
 export function validateClubSchedule<T extends ClubScheduleResponse>(value: T, source: string): T {
     const data = value.data as Record<string, unknown>;
 
-    // Je nach Antwort liegen die Spiele in `meetings` (flach) oder unter Datumsschlüsseln in `data`.
-    const dated = Object.entries(data)
-        .filter(([key]) => DATE_KEY.test(key))
-        .flatMap(([, list]) => (Array.isArray(list) ? list : []));
-
-    checkMeetings([...(Array.isArray(data.meetings) ? data.meetings : []), ...dated], source);
+    checkMeetings(clubScheduleEntries(data), source);
 
     return value;
 }
 
-/** Leere Spielpläne und Tabellen sind gültig (Saison nicht begonnen), sollen aber nicht lange gecacht werden. */
+/** Empty schedules and tables are valid (season not started) but should not be cached for long. */
 export function isEmptyLeagueTable(table: LeagueTableResponse): boolean {
     return table.data.length === 0;
 }
@@ -186,7 +178,7 @@ export function isEmptyClubSchedule(value: ClubScheduleResponse): boolean {
 }
 
 export function isEmptyTeamBalances(value: TeamBalancesResponse): boolean {
-    // Je nach Liga stehen die Bilanzen in player_balances oder in balancesheet.
+    // Depending on the league the balances are in player_balances or in balancesheet.
     const data = (value.data ?? {}) as Record<string, unknown>;
 
     return ["player_balances", "balancesheet"].every((key) => {

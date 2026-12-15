@@ -2,7 +2,7 @@ import { ratingChange } from "./formula.js";
 import type { PlayerSingle } from "./playerMatches.js";
 
 export type RatedSingle = PlayerSingle & {
-    /** Aktueller öffentlicher Wert des Gegners, nicht der zum Zeitpunkt des Spiels. */
+    /** Current public value of the opponent, not the one at the time of the match. */
     opponentTtr: number;
 };
 
@@ -22,11 +22,11 @@ export type EstimatedEvent = {
 };
 
 export type EstimateTimeline = {
-    /** Stand nach dem letzten Einzel. */
+    /** State after the last single. */
     current: number;
-    /** true, wenn Spiele nach dem Stand der öffentlichen Liste noch dazugerechnet wurden. */
+    /** true if matches after the state of the public list were added on top. */
     adjustedForward: boolean;
-    /** Ältestes Einzel zuerst. */
+    /** Oldest single first. */
     events: EstimatedEvent[];
 };
 
@@ -54,9 +54,8 @@ function toEvent(single: RatedSingle, ttrBefore: number, ttrAfter: number): Esti
 }
 
 /**
- * Verlauf aus dem öffentlichen Wert. Spiele bis `publicAsOf` stecken schon im öffentlichen Wert und
- * werden rückwärts davon abgezogen. Spiele danach sind noch nicht enthalten und werden vorwärts
- * dazugerechnet.
+ * Timeline from the public value. Matches up to `publicAsOf` are already in the public value and are
+ * subtracted from it backwards. Matches after that are not included yet and are added forwards.
  */
 export function buildTimeline(params: {
     publicValue: number;
@@ -73,16 +72,17 @@ export function buildTimeline(params: {
     const included = sorted.filter((item) => item.timestamp <= params.publicAsOf);
     const pending = sorted.filter((item) => item.timestamp > params.publicAsOf);
 
-    // Rückwärts: Wert vor dem Spiel so wählen, dass Wert + Änderung den bekannten Wert danach ergibt.
+    // Backwards: choose the value before the match so that value plus change gives the known value
+    // afterwards.
     const past: EstimatedEvent[] = [];
     let after = params.publicValue;
 
     for (let index = included.length - 1; index >= 0; index -= 1) {
-        const { single } = included[index]!;
+        const { single } = included[index];
 
         let before = after;
 
-        // Die Änderung hängt vom Wert davor ab, deshalb ein paar Durchläufe bis zur Stabilität.
+        // The change depends on the value before, so a few passes until it is stable.
         for (let pass = 0; pass < 3; pass += 1) {
             const delta = ratingChange({
                 own: before,
@@ -98,7 +98,7 @@ export function buildTimeline(params: {
         after = before;
     }
 
-    // Vorwärts: Spiele, die der öffentliche Wert noch nicht kennt.
+    // Forwards: matches the public value does not know yet.
     const future: EstimatedEvent[] = [];
     let running = params.publicValue;
 

@@ -22,7 +22,7 @@ const CONNECTION_MESSAGE =
     /connection terminated|connection error|timeout exceeded when trying to connect|client has encountered a connection error|the database system is (starting up|shutting down)|cannot use a pool after calling end/i;
 
 function asErrorLike(error: unknown): ErrorLike | null {
-    return typeof error === "object" && error !== null ? (error as ErrorLike) : null;
+    return typeof error === "object" && error !== null ? error : null;
 }
 
 /** Die DB ist nicht erreichbar oder fährt gerade herunter. Die Abfrage selbst war nicht falsch. */

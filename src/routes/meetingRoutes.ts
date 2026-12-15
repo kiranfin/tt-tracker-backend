@@ -14,9 +14,9 @@ function readMeetingId(request: FastifyRequest) {
 }
 
 /**
- * Antwort mit ETag über die Daten. Passt `If-None-Match`, kommt ein 304 ohne Body. Die Meta Angaben, mit denen
- * die App den nächsten Abruf plant, stehen dann in Headern. Fehlen noch Antworten vom Handy (Device Relay),
- * ist die Antwort unvollständig und wird nie mit 304 beantwortet.
+ * Response with an ETag over the data. If `If-None-Match` matches, a 304 without body is returned. The meta
+ * values the app uses to plan the next fetch are then in headers. If answers from the phone (device relay)
+ * are still missing, the response is incomplete and is never answered with 304.
  */
 function sendWithEtag(request: FastifyRequest, reply: FastifyReply, result: MeetingResult) {
     const { value, meta } = result;
@@ -62,7 +62,7 @@ export async function meetingRoutes(app: FastifyInstance) {
         }
     });
 
-    // Schlanker Spielstand (gleicher Cache Eintrag wie /live) für Listen und Benachrichtigungen.
+    // Slim score (same cache entry as /live) for lists and notifications.
     app.get("/api/meetings/:meetingId/score", async (request, reply) => {
         const meetingId = readMeetingId(request);
 

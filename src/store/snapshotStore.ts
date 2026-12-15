@@ -6,10 +6,10 @@ import { guardDb } from "../db/errors.js";
 export type SnapshotRow = {
     userId: string;
     nuid: string;
-    // Rohe myTischtennis Antworten, bereits gegen die Schemas geprüft.
-    ttr: unknown | null;
+    // Raw myTischtennis responses, already checked against the schemas.
+    ttr: unknown;
     ttrFetchedAt: number | null;
-    history: unknown | null;
+    history: unknown;
     historyFetchedAt: number | null;
     lastUploadAt: number;
 };
@@ -17,9 +17,9 @@ export type SnapshotRow = {
 type Row = {
     user_id: string;
     nuid: string;
-    ttr: unknown | null;
+    ttr: unknown;
     ttr_fetched_at: Date | null;
-    history: unknown | null;
+    history: unknown;
     history_fetched_at: Date | null;
     last_upload_at: Date;
 };
@@ -40,7 +40,7 @@ export function getSnapshotByUser(userId: string, db: Db = getDb()): Promise<Sna
     return guardDb(async () => {
         const row = await db.selectFrom("mytt_snapshots").selectAll().where("user_id", "=", userId).executeTakeFirst();
 
-        return row ? toRow(row as Row) : null;
+        return row ? toRow(row) : null;
     });
 }
 
@@ -54,7 +54,7 @@ export function listSnapshotsByNuid(nuid: string, db: Db = getDb()): Promise<Sna
             .orderBy("last_upload_at", "desc")
             .execute();
 
-        return rows.map((row) => toRow(row as Row));
+        return rows.map((row) => toRow(row));
     });
 }
 

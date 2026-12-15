@@ -29,7 +29,7 @@ export function checkPasswordResetRequest(key: string): ResetRequestDecision {
     return { allowed: true };
 }
 
-/** Nur für Tests. */
+/** Tests only. */
 export function resetPasswordResetRateLimit() {
     attemptsByKey.clear();
 }

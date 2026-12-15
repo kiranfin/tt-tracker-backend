@@ -6,12 +6,9 @@ const DEFAULT_WINDOW_MS = 30 * 60 * 1000;
 type Entry = { at: number; priority: UpstreamPriority; kind?: string };
 
 /**
- * Eigenes Budget: höchstens `budget` Requests im rollenden Fenster (Standard 30 Minuten, das Fenster
- * von myTischtennis). Hintergrundarbeit darf höchstens `backgroundShare` davon nutzen, der Rest bleibt
- * für Cache Misses, auf die ein Nutzer wartet. 0 schaltet das Budget ab.
+ * Own budget: at most `budget` requests in the rolling window (default 30 minutes, the window of myTischtennis). Background work may use at most `backgroundShare` of it, the rest stays for cache misses a user is waiting for. 0 switches the budget off.
  *
- * `kindLimits` kappt einzelne Datenarten (z.B. laufende Spielberichte), damit eine Art das Budget nie allein
- * leert. Ein Limit von 0 oder weniger gilt als nicht gesetzt.
+ * `kindLimits` caps single data kinds (e.g. running match reports) so one kind never drains the budget alone. A limit of 0 or less counts as not set.
  */
 export class RequestWindow {
     private readonly entries: Entry[] = [];
@@ -57,9 +54,9 @@ export class RequestWindow {
             const ofKind = this.entries.filter((entry) => entry.kind === kind);
 
             if (ofKind.length >= kindLimit) {
-                // Frei wird wieder etwas, sobald der älteste Eintrag dieser Art das Fenster verlässt.
+                // Something becomes free again as soon as the oldest entry of this kind leaves the window.
                 throw new LocalRateLimitError(
-                    Math.max(1000, ofKind[0]!.at + this.windowMs - this.now()),
+                    Math.max(1000, ofKind[0].at + this.windowMs - this.now()),
                     "kind_budget_exhausted"
                 );
             }
@@ -72,7 +69,7 @@ export class RequestWindow {
             total >= this.budget || (priority === "background" && background >= this.backgroundLimit);
 
         if (exhausted) {
-            // Frei wird wieder etwas, sobald der älteste Eintrag des betroffenen Anteils herausfällt.
+            // Something becomes free again as soon as the oldest entry of the affected share drops out.
             const relevant =
                 priority === "background" && background >= this.backgroundLimit
                     ? this.entries.filter((entry) => entry.priority === "background")
@@ -89,7 +86,7 @@ export class RequestWindow {
         this.entries.push({ at: this.now(), priority, kind });
     }
 
-    /** Wie viele Hintergrund Requests noch ins Budget passen (ohne den Platz für Nutzer). */
+    /** How many background requests still fit into the budget (without the space for users). */
     remainingForBackground() {
         if (this.budget <= 0) {
             return Number.POSITIVE_INFINITY;
@@ -112,7 +109,7 @@ export class RequestWindow {
         const background = this.entries.filter((entry) => entry.priority === "background").length;
         const resetInMs =
             this.entries.length > 0
-                ? Math.max(0, this.entries[0]!.at + this.windowMs - this.now())
+                ? Math.max(0, this.entries[0].at + this.windowMs - this.now())
                 : 0;
 
         const byKind: Record<string, { used: number; limit: number }> = {};
@@ -143,7 +140,7 @@ export class RequestWindow {
     private prune() {
         const cutoff = this.now() - this.windowMs;
 
-        while (this.entries.length > 0 && this.entries[0]!.at < cutoff) {
+        while (this.entries.length > 0 && this.entries[0].at < cutoff) {
             this.entries.shift();
         }
     }

@@ -11,8 +11,8 @@ import { parseUpstream } from "../upstream/parse.js";
 import { getJsonFromMytt } from "./request.js";
 
 /**
- * Spielbericht: JSON API zuerst, bei einer API Störung die Spielbericht Seite (eigene Lane, läuft bei einer
- * API Störung weiter). Das Kontingent teilen sich beide, gespart wird nichts, gewonnen wird Ausfallsicherheit.
+ * Match report: JSON API first, on an API outage the match report page (own lane, keeps running during an API
+ * outage). Both share the quota, nothing is saved, resilience is gained.
  */
 export async function getMeetingLive(params: {
     meetingId: string;

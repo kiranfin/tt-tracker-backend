@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import { putCached } from "../src/cache/index.js";
 import { cacheKeys, kindOfKey } from "../src/cacheKeys.js";
 import { DATA_POLICIES } from "../src/policies.js";
@@ -66,7 +66,7 @@ describe("cache key kinds", () => {
         const kinds = keys.map((key) => kindOfKey(key));
 
         assert.ok(kinds.every((kind) => kind && kind in DATA_POLICIES), `unmapped: ${keys.filter((_, i) => !kinds[i])}`);
-        // Jede Datenart hat einen Key Builder.
+        // Every data kind has a key builder.
         assert.deepEqual([...new Set(kinds)].sort(), Object.keys(DATA_POLICIES).sort());
         assert.equal(kindOfKey("unknown:thing"), null);
     });

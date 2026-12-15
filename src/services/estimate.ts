@@ -2,7 +2,7 @@ import { cacheKeys } from "../cacheKeys.js";
 import { estimatePlayerTtr } from "../rating/playerEstimate.js";
 import { readByPolicy } from "./read.js";
 
-/** Geschätzter TTR und Verlauf aus öffentlichen Spielberichten, ohne myTischtennis Login. */
+/** Estimated TTR and timeline from public match reports, without a myTischtennis login. */
 export function getPlayerTtrEstimate(params: {
     nuid: string;
     organization: string;

@@ -8,7 +8,7 @@ type UpstreamRequestEntry = {
     durationMs: number;
     errorName?: string;
     errorMessage?: string;
-    // Datenart (policies.ts), die den Request ausgelöst hat, und ihre Priorität.
+    // Data kind (policies.ts) that triggered the request, and its priority.
     kind?: string;
     priority?: "interactive" | "background";
 };
@@ -47,7 +47,7 @@ type SourceCounter = {
     lastError: string | null;
 };
 
-// Zähler seit Prozessstart: pro Funktion und Quelle, damit eine dauerhaft kaputte API auffällt.
+// Counters since process start: per function and source, so a permanently broken API gets noticed.
 const sourceStats = new Map<string, Record<SourceKind, SourceCounter>>();
 
 function emptyCounter(): SourceCounter {
@@ -92,7 +92,7 @@ export function getUpstreamUsage() {
     const byPath: Record<string, number> = {};
     const byStatus: Record<string, number> = {};
     const byMethod: Record<string, number> = {};
-    // Das Budget gilt für 30 Minuten: wofür wurde es in dieser Zeit verbraucht?
+    // The budget applies for 30 minutes: what was it used for in that time?
     const byKindLast30Min: Record<string, { interactive: number; background: number }> = {};
     const budgetCutoff = now - 30 * 60 * 1000;
 

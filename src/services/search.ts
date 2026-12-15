@@ -10,7 +10,7 @@ export type SearchParams = {
     pagesize: number;
 };
 
-// Antwort aus der Notfall Suche (nur bereits bekannte Spieler oder Vereine).
+// Response from the emergency search (only already known players or clubs).
 const KNOWN_RESULTS_META: ResponseMeta = {
     source: "stale",
     origin: "upstream",
@@ -19,8 +19,8 @@ const KNOWN_RESULTS_META: ResponseMeta = {
 };
 
 /**
- * Spielersuche. Fällt myTischtennis aus, kommen bereits bekannte Spieler aus dem Cache. Gibt es auch
- * davon keine, wird der ursprüngliche Fehler geworfen. `onError` meldet ihn vorher (Logging der Route).
+ * Player search. If myTischtennis is down, already known players come from the cache. If there are none
+ * either, the original error is thrown. `onError` reports it beforehand (logging of the route).
  */
 export async function getPlayerSearch(
     params: SearchParams,

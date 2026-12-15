@@ -109,7 +109,7 @@ export function markGrantRevoked(id: string, revokedAt: string, db: Db = getDb()
     });
 }
 
-/** Freigabe, die weder widerrufen noch abgelaufen ist, unabhängig vom Scope. */
+/** Grant that is neither revoked nor expired, regardless of scope. */
 export function isGrantLive(grant: MyttGrant, now = Date.now()) {
     if (grant.revokedAt) {
         return false;

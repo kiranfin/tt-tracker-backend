@@ -19,9 +19,9 @@ export type PlayerClub = {
 export type PublicPlayerHit = {
     club: PlayerClub;
     player: ClubPlayer;
-    // Spieler in der Vereinsliste (für den Vereinsrang "x von n").
+    // Players in the club list (for the club rank "x of n").
     clubSize: number;
-    // Herkunft und Alter der Vereinsliste, aus der der Spieler stammt.
+    // Origin and age of the club list the player comes from.
     meta: ResponseMeta;
 };
 
@@ -29,22 +29,22 @@ export type PublicPlayerHit = {
 function parseLicenceClub(value: string | null | undefined) {
     const match = /^(.*?)\s*\((\d+)\)\s*$/.exec(value?.trim() ?? "");
 
-    return match ? { name: match[1]!.trim(), clubNumber: match[2]! } : null;
+    return match ? { name: match[1].trim(), clubNumber: match[2] } : null;
 }
 
 async function loadPlayerClub(nuid: string, name: string): Promise<PlayerClub | null> {
     const wanted = normalizePlayerId(nuid);
 
-    // Über die Such Services: gemeinsamer Cache mit der App Suche und bei einer Störung die bekannten Treffer.
-    // Kommt die Antwort aus der Notfall Suche und reicht nicht, wird der Suchfehler geworfen statt null zu
-    // liefern, sonst läge ein falsches "kein Verein" für die ganze Frische im Cache.
+    // Via the search services: shared cache with the app search and, on an outage, the known hits. If the
+    // answer comes from the emergency search and is not enough, the search error is thrown instead of
+    // returning null, otherwise a wrong "no club" would sit in the cache for the whole freshness period.
     let searchError: unknown;
     const rememberError = (error: unknown) => {
         searchError = error;
     };
     const notFound = () => {
         if (searchError !== undefined) {
-            throw searchError;
+            throw searchError instanceof Error ? searchError : new Error("Player search failed", { cause: searchError });
         }
 
         return null;
@@ -64,7 +64,7 @@ async function loadPlayerClub(nuid: string, name: string): Promise<PlayerClub | 
 
     const clubName = found.club_name?.trim() || licence.name;
 
-    // Die Spielersuche kennt nur die Vereinsnummer, der Verband steht in der Vereinssuche.
+    // The player search only knows the club number, the association is in the club search.
     const clubs = (await getClubSearch({ query: clubName, page: 1, pagesize: 10 }, rememberError)).value;
 
     const club =
@@ -85,7 +85,7 @@ async function loadPlayerClub(nuid: string, name: string): Promise<PlayerClub | 
     };
 }
 
-/** Verein eines Spielers über die öffentliche Spieler- und Vereinssuche, pro Spieler gecacht. */
+/** Club of a player through the public player and club search, cached per player. */
 export async function resolvePlayerClub(params: { nuid: string; name: string }) {
     const result = await readByPolicy<PlayerClub | null>({
         kind: "PLAYER_CLUB",
@@ -97,8 +97,9 @@ export async function resolvePlayerClub(params: { nuid: string; name: string }) 
 }
 
 /**
- * Spieler samt Vereinsliste finden. Erst im angegebenen Verein, sonst über den Namen im Verein laut Suche
- * (z.B. wenn das Profil nur mit NUID und Namen geöffnet wurde oder der Spieler den Verein gewechselt hat).
+ * Find the player including the club list. First in the given club, otherwise via the name in the club
+ * according to the search (e.g. if the profile was opened with NUID and name only or the player changed
+ * club).
  */
 export async function lookupPublicPlayer(params: {
     nuid: string;
@@ -160,7 +161,7 @@ export async function lookupPublicPlayer(params: {
     return club ? tryClub(club) : null;
 }
 
-/** Öffentlicher TTR und Plätze aus der Andro Rangliste des Vereins, ohne myTischtennis Login. */
+/** Public TTR and ranks from the Andro ranking of the club, without a myTischtennis login. */
 export async function getPublicPlayerRating(params: {
     nuid: string;
     name: string;
@@ -176,7 +177,7 @@ export async function getPublicPlayerRating(params: {
             nuid: params.nuid,
             available: rating !== null,
             rating,
-            // Aus derselben Vereinszeile wie der TTR, kostet keinen weiteren Abruf.
+            // From the same club row as the TTR, costs no further fetch.
             ranks: hit ? toPublicRanks(hit.player, hit.clubSize) : null,
             club: hit?.club ?? null
         },

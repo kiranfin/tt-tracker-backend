@@ -219,9 +219,9 @@ export function parseEventsList(html: string): EventSummary[] {
     return events;
 }
 
-// Ticket prices are not exposed as structured data on the detail page – the
-// only price signal lives inside the free-text description ("Tickets nur an der
-// Abendkasse", occasional "€"/"VVK" lines). Best-effort: surface those lines.
+// Ticket prices are not exposed as structured data on the detail page. The only price signal lives inside the
+// free-text description ("Tickets nur an der Abendkasse", occasional "€"/"VVK" lines). Best-effort: surface
+// those lines.
 const PRICE_KEYWORDS = /(€|\beur\b|eintritt|vvk|abendkasse|ticket|kasse|preis)/i;
 
 function extractPrices(descriptionLines: string[]): EventPrice[] {

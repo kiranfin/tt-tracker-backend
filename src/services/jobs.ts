@@ -7,9 +7,9 @@ import { runInBackground } from "../upstream/priority.js";
 import { canRunBackgroundWork } from "../upstream/rateLimiter.js";
 
 /**
- * Hintergrundjobs für Arbeit, auf die keine Antwort wartet (fehlende Logos, Andro Kandidatensuche).
- * Sie laufen nacheinander mit Hintergrund Priorität und damit im Budget für Hintergrundarbeit.
- * Ein Job pro Schlüssel gleichzeitig, bei Challenge oder leerem Budget wird nichts eingeplant.
+ * Background jobs for work nobody is waiting for (missing logos, Andro candidate search). They run one after
+ * another with background priority and thus within the budget for background work. One job per key at a time,
+ * nothing is scheduled during a challenge or with an empty budget.
  */
 
 const MAX_PENDING_JOBS = 100;
@@ -17,7 +17,7 @@ const MAX_PENDING_JOBS = 100;
 const pending = new Set<string>();
 let chain: Promise<void> = Promise.resolve();
 
-/** Plant einen Job ein. false, wenn es ihn schon gibt, die Liste voll ist oder gerade nichts angefragt werden soll. */
+/** Schedules a job. false if it already exists, the list is full or nothing should be requested right now. */
 export function scheduleBackground(key: string, run: () => Promise<unknown>): boolean {
     if (pending.has(key) || pending.size >= MAX_PENDING_JOBS || !canRunBackgroundWork()) {
         return false;
@@ -46,7 +46,7 @@ export function getBackgroundJobStatus() {
     return { pending: pending.size, max: MAX_PENDING_JOBS };
 }
 
-/** Wartet, bis alle bisher eingeplanten Jobs durch sind (Tests). */
+/** Waits until all jobs scheduled so far are done (tests). */
 export function whenBackgroundIdle() {
     return chain;
 }

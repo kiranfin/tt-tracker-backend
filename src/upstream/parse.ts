@@ -8,8 +8,8 @@ type Schema<T> = {
 };
 
 /**
- * Prüft Daten von myTischtennis gegen ein Schema. Ein ZodError heißt hier immer, dass sich das
- * Format geändert hat (nicht, dass der Client etwas Falsches geschickt hat), daher UpstreamFormatError.
+ * Checks data from myTischtennis against a schema. A ZodError here always means the format changed (not that
+ * the client sent something wrong), hence UpstreamFormatError.
  */
 export function parseUpstream<T>(schema: Schema<T>, value: unknown, source: string): T {
     try {

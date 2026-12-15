@@ -25,8 +25,8 @@ class PGliteConnection implements DatabaseConnection {
         };
     }
 
-    async *streamQuery<R>(): AsyncIterableIterator<QueryResult<R>> {
-        throw new Error("PGlite Dialekt: streamQuery wird nicht unterstützt");
+    streamQuery<R>(): AsyncIterableIterator<QueryResult<R>> {
+        throw new Error("PGlite dialect: streamQuery is not supported");
     }
 }
 

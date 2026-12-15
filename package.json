@@ -1,6 +1,6 @@
 {
   "name": "tt-tracker-api",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -8,7 +8,8 @@
     "migrate": "tsx src/db/migrate.ts",
     "prestart": "npm run build",
     "start": "node dist/server.js",
-    "test": "node --import tsx --import ./test/setup.ts --test test/*.test.ts"
+    "test": "node --import tsx --import ./test/setup.ts --test test/*.test.ts",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@fastify/compress": "^8.3.1",
@@ -23,10 +24,13 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.0.0",
     "@types/nodemailer": "^6.4.24",
     "@types/pg": "^8.23.1",
+    "eslint": "^10.17.0",
     "tsx": "^4.0.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "typescript-eslint": "^8.76.0"
   }
 }

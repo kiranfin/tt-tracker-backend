@@ -33,7 +33,7 @@ before(async () => {
 
     app = Fastify();
 
-    // Wie in server.ts: ein Token eines gelöschten Kontos wird mit 401 abgelehnt.
+    // As in server.ts: a token of a deleted account is rejected with 401.
     app.addHook("preHandler", async (request, reply) => {
         try {
             await attachOptionalAppUser(request);
@@ -71,7 +71,7 @@ describe("account deletion", () => {
         const owner = await createUser("delete-owner");
         const friend = await createUser("delete-friend");
 
-        // Freigabe als Besitzer und als Empfänger, dazu ein Stand und ein Reset Link.
+        // Grant as owner and as recipient, plus a snapshot and a reset link.
         await sessions.createMyttGrant({ ownerUserId: owner.user.id, granteeUserId: friend.user.id, scopes: SCOPES });
         await sessions.createMyttGrant({ ownerUserId: friend.user.id, granteeUserId: owner.user.id, scopes: SCOPES });
         await snapshotStore.saveSnapshot({
@@ -98,7 +98,7 @@ describe("account deletion", () => {
         assert.equal((await sessions.getMyttStatusForUser(owner.user.id)).ownSession, null);
         assert.equal(await authStore.findAppUserById(owner.user.id), null);
 
-        // Direkt in der Datenbank: von dem Konto ist in keiner Tabelle eine Zeile übrig.
+        // Directly in the database: no table has a row left of the account.
         const id = owner.user.id;
         const db = getDb();
         const left = await Promise.all([
@@ -114,7 +114,7 @@ describe("account deletion", () => {
 
         assert.deepEqual(left.map((rows) => rows.length), [0, 0, 0, 0]);
 
-        // Das alte Token gilt nicht mehr, der andere User bleibt.
+        // The old token is no longer valid, the other user stays.
         const me = await app.inject({
             method: "GET",
             url: "/api/auth/me",

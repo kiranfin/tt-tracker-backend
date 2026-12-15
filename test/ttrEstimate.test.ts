@@ -76,7 +76,7 @@ describe("buildTimeline", () => {
 
         const [first, second] = timeline.events;
 
-        // Die Ereignisse hängen aneinander und enden beim öffentlichen Wert.
+        // The events are chained and end at the public value.
         assert.equal(second!.ttrAfter, 1500);
         assert.equal(first!.ttrAfter, second!.ttrBefore);
         assert.equal(second!.ttrAfter - second!.ttrBefore, second!.delta);
@@ -204,7 +204,7 @@ describe("getPlayerSide", () => {
 });
 
 describe("prioritizeMeetings", () => {
-    // Neueste zuerst. Eigene Mannschaft ist "own", die anderen sind "x1" bis "x4".
+    // Newest first. Own team is "own", the others are "x1" to "x4".
     const meeting = (id: string, home: string | null, away: string | null) => ({ id, homeTeamId: home, awayTeamId: away });
     const meetings = [
         meeting("m1", "x1", "x2"),
@@ -222,7 +222,7 @@ describe("prioritizeMeetings", () => {
     it("puts own team meetings first and limits the other teams to the newest ones", () => {
         const ids = prioritizeMeetings(meetings, new Set(["own"]), 2).map((item) => item.id);
 
-        // m6 hat keine Mannschaftskennung und zählt als eigenes Spiel.
+        // m6 has no team ID and counts as an own match.
         assert.deepEqual(ids, ["m2", "m4", "m6", "m1", "m3"]);
     });
 

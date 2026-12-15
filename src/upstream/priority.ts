@@ -1,18 +1,18 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 /**
- * "interactive": ein Nutzer wartet auf die Antwort. "background": Vorarbeit wie die Berichte der
- * TTR Schätzung oder die Canary Probes, die ruhig länger warten darf.
+ * "interactive": a user waits for the answer. "background": preparatory work like the reports of the TTR
+ * estimate or the canary probes, which may wait longer.
  */
 export type UpstreamPriority = "interactive" | "background";
 
 /*
- * Bekannte Grenze: hängt sich eine Nutzeranfrage über die In-flight Dedupe von readThrough an einen
- * laufenden Hintergrund Load, wartet sie mit dessen Priorität. Das passiert selten und ist so gewollt.
+ * Known limit: if a user request attaches to a running background load through the in-flight dedupe of
+ * readThrough, it waits with its priority. This is rare and intended.
  */
 const priorityStorage = new AsyncLocalStorage<UpstreamPriority>();
 
-/** Führt `fn` mit Hintergrund Priorität aus. Alle Upstream Requests darin gelten als Hintergrundarbeit. */
+/** Runs `fn` with background priority. All upstream requests in it count as background work. */
 export function runInBackground<T>(fn: () => Promise<T>): Promise<T> {
     return priorityStorage.run("background", fn);
 }

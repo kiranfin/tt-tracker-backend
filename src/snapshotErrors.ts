@@ -1,4 +1,4 @@
-/** Der Besitzer lädt höchstens einmal pro Stunde hoch (außer nach einer neuen Freigabe). */
+/** The owner uploads at most once per hour (except after a new grant). */
 export class SnapshotThrottledError extends Error {
     constructor(readonly retryAfterMs: number) {
         super("Snapshot upload limit reached");
@@ -6,7 +6,7 @@ export class SnapshotThrottledError extends Error {
     }
 }
 
-/** Es gibt keine lebende Freigabe: ein Snapshot hätte keinen Empfänger und wird nicht gespeichert. */
+/** There is no live grant: a snapshot would have no recipient and is not stored. */
 export class SnapshotNotSharingError extends Error {
     constructor() {
         super("No active grant, nothing to share");
@@ -14,7 +14,7 @@ export class SnapshotNotSharingError extends Error {
     }
 }
 
-/** Der Snapshot gehört zu einer anderen Spieler ID als der beim Nutzer hinterlegten. */
+/** The snapshot belongs to a different player ID than the one stored for the user. */
 export class SnapshotPlayerMismatchError extends Error {
     constructor(readonly registeredNuid: string) {
         super("Snapshot belongs to a different player than the registered one");
@@ -36,7 +36,7 @@ export class SnapshotTooLargeError extends Error {
     }
 }
 
-/** Niemand teilt diesen Spieler mit dem anfragenden Nutzer (oder er existiert nicht). */
+/** Nobody shares this player with the requesting user (or he does not exist). */
 export class SharedPlayerNotFoundError extends Error {
     constructor() {
         super("No shared snapshot for this player");

@@ -1,11 +1,12 @@
 import type { PlayerTtrHistoryResponse, PlayerTtrResponse } from "../schemas.js";
+import { asNullableNumber } from "../mytt/values.js";
 
-/** True, wenn die rohe myTischtennis Antwort ein `error` Feld trägt. */
-export function hasAuthError(response: { error?: unknown | null }) {
+/** True when the raw myTischtennis response carries an `error` field. */
+export function hasAuthError(response: { error?: unknown }) {
     return response.error !== null && response.error !== undefined;
 }
 
-/** Die Form, in der die App aktuellen TTR und Verlauf bekommt (aus der rohen myTischtennis Antwort). */
+/** The shape in which the app gets current TTR and timeline (from the raw myTischtennis response). */
 export function toTtrData(nuid: string, raw: PlayerTtrResponse) {
     return {
         nuid,
@@ -20,7 +21,7 @@ export function toTtrHistoryData(nuid: string, raw: PlayerTtrHistoryResponse) {
         nuid,
         available: !hasAuthError(raw),
         ttr: raw.ttr ?? null,
-        qttr: raw.vq_ttr ?? Number(raw.ttr_last_fixed) ?? null,
+        qttr: raw.vq_ttr ?? asNullableNumber(raw.ttr_last_fixed),
         qttrDate: raw.ttr_last_fixed_date ?? null,
         maxTtr: raw.max_ttr ?? null,
         ttrDate: raw.ttr_date ?? null,

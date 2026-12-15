@@ -32,17 +32,17 @@ export function readThrough<T>(params: ReadThroughParams<T>): Promise<ReadThroug
     return cache.readThrough(params);
 }
 
-/** Frischer Wert oder undefined, ohne zu laden. */
+/** Fresh value or undefined, without loading. */
 export function peekCached<T>(key: string): T | undefined {
     return cache.peek<T>(key);
 }
 
-/** Wert, solange er noch brauchbar ist (frisch oder abgelaufen), ohne zu laden. */
+/** Value while it is still usable (fresh or expired), without loading. */
 export function peekUsableCached<T>(key: string): T | undefined {
     return cache.peekUsable<T>(key);
 }
 
-/** Legt einen Wert direkt ab (Merkzettel, die als Nebenprodukt eines Loads entstehen). */
+/** Stores a value directly (small lookups that fall out of a load as a by-product). */
 export function putCached(
     key: string,
     value: unknown,
@@ -53,7 +53,7 @@ export function putCached(
     cache.set(key, value, ttlMs, origin, staleMaxMs);
 }
 
-/** Alter und Ablauf aller Einträge, ohne die Werte (für /debug/status). */
+/** Age and expiry of all entries, without the values (for /debug/status). */
 export function getCacheEntries() {
     return cache.snapshot().map(([key, entry]) => ({
         key,
@@ -76,7 +76,7 @@ export function getCacheStatus() {
     };
 }
 
-/** Lädt den gesicherten Cache aus Postgres und sichert ihn danach regelmäßig. */
+/** Loads the persisted cache from Postgres and then persists it regularly. */
 export async function initCachePersistence() {
     if (!persist.enabled) {
         return;
@@ -91,10 +91,10 @@ export async function initCachePersistence() {
     setInterval(() => void flushCache(), persist.intervalMs).unref();
 }
 
-// Sichern läuft nacheinander: Der Lauf beim Beenden wartet auf einen noch laufenden Lauf des Timers.
+// Saving runs one after another: the run on shutdown waits for a timer run that is still going.
 let saving: Promise<void> = Promise.resolve();
 
-/** Sichert den Cache sofort, z.B. beim Beenden. Ein Fehler wird geloggt, der Cache läuft weiter. */
+/** Persists the cache immediately, e.g. on shutdown. An error is logged and the cache keeps running. */
 export function flushCache(): Promise<void> {
     if (!persist.enabled) {
         return Promise.resolve();

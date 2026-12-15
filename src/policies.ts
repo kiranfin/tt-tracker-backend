@@ -30,54 +30,52 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** Leere Tabellen und Spielpläne (Saison noch nicht begonnen oder Format verschoben) schnell neu prüfen. */
+/** Check empty tables and schedules (season not started yet or format moved) again quickly. */
 export const EMPTY_RESULT_FRESH_MS = 2 * MINUTE;
 
-/** Abgeschlossene Spielberichte ändern sich nicht mehr, sie liegen zusätzlich dauerhaft im Store. */
+/** Finished match reports no longer change, they are additionally stored permanently in the store. */
 export const MEETING_COMPLETED_FRESH_MS = 7 * DAY;
 
 /**
- * Zahlt der Server den Abruf selbst (kein Device Relay), darf ein laufendes Spiel so lange stehen bleiben. Mit Relay
- * zahlt das Handy, dort gilt weiter die Minute aus der Policy.
+ * If the server pays for the fetch itself (no device relay), a running match may stay that long. With relay
+ * the phone pays, where the minute from the policy still applies.
  */
 export const LIVE_SERVER_FRESH_MS = 3 * MINUTE;
 
-/** Nie kürzer als das, auch wenn der nächste Termin gleich endet. */
+/** Never shorter than this, even if the next appointment ends soon. */
 const MIN_SCHEDULE_FRESH_MS = 5 * MINUTE;
 
-/** Läuft gerade ein Termin, dann regelmäßig nachsehen, bis die Ergebnisse eingetragen sind. */
+/** If an appointment is running, check regularly until the results are entered. */
 const LIVE_WINDOW_FRESH_MS = 10 * MINUTE;
 
 export type Priority = "interactive" | "background";
 
-/** Zusatzwissen beim Berechnen der Frische, das nicht im geladenen Wert steckt. */
+/** Extra knowledge when computing freshness that is not in the loaded value. */
 export type FreshContext = {
     now?: number;
-    // Terminfenster aus dem gecachten Spielplan (für Tabelle und Bilanzen, deren Daten keine Termine enthalten).
+    // Appointment window from the cached schedule (for table and balances, whose data contain no
+    // appointments).
     matchWindow?: MatchWindow | null;
 };
 
 /**
- * Aktualisierung nach Spielplan: Die Daten ändern sich nur, wenn gespielt wird. Deshalb gilt der
- * Eintrag bis zum Ende des nächsten Spieltermins (Beginn plus 3 Stunden), höchstens `max`. Läuft
- * gerade ein Termin, wird alle 10 Minuten nachgesehen. Ohne Termine mehr in den Daten gilt `max`.
+ * Schedule-based refresh: the data only changes when matches are played. So the entry is valid until the end
+ * of the next match date (start plus 3 hours), at most `max`. While a match date is running, it is checked
+ * every 10 minutes. Without further dates in the data `max` applies.
  */
 export type ScheduleFreshness<T> = {
     max: number;
-    // Termine aus dem Wert selbst. Fehlt es, kommt das Fenster aus FreshContext.matchWindow.
+    // Dates from the value itself. If missing, the window comes from FreshContext.matchWindow.
     dates?: (value: T) => unknown[];
 };
 
 /**
- * Wie lange eine Datenart gilt. Die einzige Stelle für TTLs: Services lesen sie hier, nie aus Routen.
- * - fresh: so lange kommt der Eintrag direkt aus dem Cache. Eine Funktion entscheidet nach dem Wert.
- *   Mit `schedule` ist es der Wert, solange kein Terminfenster bekannt ist.
- * - isEmpty + emptyFresh: ein leeres Ergebnis (Saison noch nicht begonnen) wird kürzer gehalten.
- * - staleMax: so lange taugt ein abgelaufener Eintrag als Notnagel, wenn myTT nicht antwortet,
- *   und für stale-while-revalidate.
- * - swr: abgelaufene Einträge sofort liefern und im Hintergrund aktualisieren. Aus bei Daten, die
- *   beim Warten auf den Abruf stimmen müssen (laufende Spiele).
- * - priority: Warteschlange Priorität des Loads. Nutzer gehen vor Hintergrundarbeit.
+ * How long a data kind is valid. The only place for TTLs: services read them here, never from routes.
+ * - fresh: how long the entry comes straight from the cache. A function decides by the value. With `schedule` it is the value as long as no appointment window is known.
+ * - isEmpty + emptyFresh: an empty result (season not started) is kept shorter.
+ * - staleMax: how long an expired entry is good as a fallback when myTT does not answer, and for stale-while-revalidate.
+ * - swr: serve expired entries immediately and refresh them in the background. Off for data that must be right while waiting for the fetch (running matches).
+ * - priority: queue priority of the load. Users go before background work.
  */
 export type Policy<T> = {
     fresh: number | ((value: T, now: number) => number);
@@ -89,8 +87,9 @@ export type Policy<T> = {
     priority: Priority;
     // May be refetched early when a relay request asks for a maximum age (x-tt-max-age).
     refreshable?: boolean;
-    // Mindestens so lange (ab Abruf) gilt ein Eintrag als frisch, wenn der Server den Abruf selbst bezahlt, also
-    // ohne Device Relay. Bekommt den aktuellen (auch abgelaufenen) Wert, undefined heißt: keine Verlängerung.
+    // An entry counts as fresh for at least this long (from the fetch) when the server pays for the fetch
+    // itself, i.e. without device relay. Gets the current (also expired) value, undefined means: no
+    // extension.
     serverFresh?: (value: T, now: number) => number | undefined;
 };
 
@@ -105,7 +104,7 @@ function policy<T>(
 
     return {
         fresh,
-        // Mindestens die globale Obergrenze, bei sehr lange gültigen Daten das Doppelte der Frische.
+        // At least the global upper limit, for data that stays valid very long twice the freshness.
         staleMax: Math.max(config.cache.staleMaxAgeMs, 2 * longestFresh),
         swr: true,
         priority: "interactive",
@@ -124,7 +123,7 @@ function meetingFreshMs(value: MeetingLiveResponse, now: number) {
         return MEETING_COMPLETED_FRESH_MS;
     }
 
-    // Geplant: bis zum Beginn. Mindestens 2 Minuten, höchstens ein Tag, falls der Termin verschoben wird.
+    // Scheduled: until the start. At least 2 minutes, at most one day in case the appointment is moved.
     const start = parseMeetingStart(data?.scheduled);
 
     if (start !== null && start > now) {
@@ -139,8 +138,8 @@ export const DATA_POLICIES = {
     PLAYER_SEARCH: policy<unknown>(DAY),
     CLUB_SEARCH: policy<unknown>(DAY),
 
-    // Spieler
-    // Unvollständige Schätzung (pending): nur kurz cachen, der nächste Aufruf lädt die nächste Etappe.
+    // Players
+    // Incomplete estimate (pending): cache only briefly, the next call loads the next stage.
     PLAYER_TTR_ESTIMATE: policy<{ coverage: { pending: number } }>(30 * MINUTE, {
         isEmpty: (estimate) => estimate.coverage.pending > 0,
         swr: false
@@ -149,12 +148,12 @@ export const DATA_POLICIES = {
 
     // Vereine
     CLUB_TEAMS: policy<unknown>(12 * HOUR),
-    // Mannschaftsmeldung, nur Zwischenablage des HTML Fallbacks der Teamspieler. Kurz, damit eine frisch
-    // freigegebene Rückrunden Meldung oder Nachmeldung bald ankommt, lang genug für alle Teams eines Vereins.
+    // Team lineup, only an intermediate store of the HTML fallback of the team players. Short, so a freshly
+    // released second-half lineup or a late registration arrives soon, long enough for all teams of a club.
     CLUB_LINEUP: policy<unknown>(HOUR),
-    // Adressen, Spiellokale und Vorstand ändern sich selten.
+    // Addresses, venues and board members rarely change.
     CLUB_INFO: policy<unknown>(12 * HOUR),
-    // Vereinslogos (Layout Loader), ändern sich fast nie.
+    // Club logos (layout loader), almost never change.
     CLUB_HEAD: policy<unknown>(30 * DAY),
     CLUB_SCHEDULE: policy<ClubScheduleResponse>(HOUR, {
         schedule: { max: 12 * HOUR, dates: clubScheduleDates },
@@ -165,12 +164,12 @@ export const DATA_POLICIES = {
         isEmpty: (list) => list.data.length === 0,
         refreshable: true
     }),
-    // Aufgelöste Andro Vereinsnummer (click-TT Nummer zu Andro Nummer).
+    // Resolved Andro club number (click-TT number to Andro number).
     ANDRO_CLUB_NR: policy<string>(30 * DAY),
 
-    // Andro Rangliste (Q-TTR), ein Abruf mit bis zu 100 Zeilen pro Filter und Abschnitt. Auch die Gleichstands
-    // Gruppen für den Ausschnitt um die eigene Platzierung. Ein leerer Abruf (z.B. Gruppe ohne Spieler oder
-    // ein Aussetzer bei myTT) wird nach 30 Minuten neu geprüft, nicht erst nach 12 Stunden.
+    // Andro ranking (Q-TTR), one fetch with up to 100 rows per filter and section. Also the tie groups for
+    // the section around the own placement. An empty fetch (e.g. a group without players or a hiccup at myTT)
+    // is checked again after 30 minutes, not after 12 hours.
     ANDRO_RANKING: policy<AndroRankingChunk>(12 * HOUR, {
         isEmpty: (chunk) => chunk.entries.length === 0,
         emptyFresh: 30 * MINUTE,
@@ -184,7 +183,7 @@ export const DATA_POLICIES = {
     LEAGUE_CLASSES: policy<{ classes: unknown[] }>(7 * DAY, {
         isEmpty: (value) => value.classes.length === 0
     }),
-    // Die Tabelle enthält keine Termine, das Fenster kommt aus dem gecachten Liga Spielplan.
+    // The table contains no appointments, the window comes from the cached league schedule.
     LEAGUE_TABLE: policy<LeagueTableResponse>(15 * MINUTE, {
         schedule: { max: DAY },
         isEmpty: isEmptyLeagueTable,
@@ -205,7 +204,7 @@ export const DATA_POLICIES = {
         isEmpty: isEmptyTeamSchedule,
         refreshable: true
     }),
-    // Bilanzen: das Fenster kommt aus dem gecachten Mannschaftsspielplan.
+    // Balances: the window comes from the cached team schedule.
     TEAM_BALANCES: policy<TeamBalancesResponse>(5 * MINUTE, {
         schedule: { max: DAY },
         isEmpty: isEmptyTeamBalances,
@@ -221,7 +220,7 @@ export const DATA_POLICIES = {
     // Veranstaltungen
     EVENTS_LIST: policy<unknown>(30 * MINUTE),
     EVENTS_DETAIL: policy<unknown>(HOUR)
-} satisfies Record<string, Policy<any>>;
+} satisfies Record<string, Policy<never>>;
 
 export type DataKind = keyof typeof DATA_POLICIES;
 
@@ -237,7 +236,7 @@ function scheduleFreshMs<T>(schedule: ScheduleFreshness<T>, window: MatchWindow,
     return Math.min(schedule.max, Math.max(MIN_SCHEDULE_FRESH_MS, window.nextEnd - now));
 }
 
-/** Frische Dauer für einen geladenen Wert, leere Ergebnisse gekürzt. */
+/** Fresh duration for a loaded value, empty results shortened. */
 export function getFreshMs<T>(kind: DataKind, value: T, context: FreshContext = {}): number {
     const entry = DATA_POLICIES[kind] as Policy<T>;
     const now = context.now ?? Date.now();

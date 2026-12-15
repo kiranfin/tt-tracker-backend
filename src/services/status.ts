@@ -7,21 +7,22 @@ import { getRateLimitStatus } from "../upstream/rateLimiter.js";
 type KindStatus = {
     entries: number;
     fresh: number;
-    // Abgelaufen, aber noch brauchbar: wird beim nächsten Zugriff sofort geliefert und im Hintergrund erneuert.
+    // Expired but still usable: served immediately at the next access and renewed in the background.
     stale: number;
     newestAgeSeconds: number | null;
     oldestAgeSeconds: number | null;
-    // Wann der nächste frische Eintrag abläuft, also frühestens neu geladen wird.
+    // When the next fresh entry expires, i.e. the earliest it is loaded again.
     nextRefreshAt: string | null;
     requestsLast30Min: { interactive: number; background: number };
-    // Nur bei gekappten Datenarten: wie viel vom Anteil am Budget (Limit) der Server im Fenster verbraucht hat.
+    // Only for capped data kinds: how much of the share of the budget (limit) the server has used in the
+    // window.
     serverLimit?: number;
     serverUsed?: number;
 };
 
 /**
- * Pro Datenart: wie viele Einträge im Cache liegen, wie alt sie sind, wann der nächste abläuft und wie
- * viele Upstream Requests sie in den letzten 30 Minuten (dem Budget Fenster) gekostet hat.
+ * Per data kind: how many entries are in the cache, how old they are, when the next one expires and how many
+ * upstream requests they cost in the last 30 minutes (the budget window).
  */
 export function getDataStatus(now = Date.now()) {
     const usage = getUpstreamUsage().byKindLast30Min;
@@ -64,7 +65,7 @@ export function getDataStatus(now = Date.now()) {
     }
 
     for (const [kind, expiresAt] of Object.entries(nextExpiry)) {
-        kinds[kind]!.nextRefreshAt = new Date(expiresAt).toISOString();
+        kinds[kind].nextRefreshAt = new Date(expiresAt).toISOString();
     }
 
     const rateLimit = getRateLimitStatus();
@@ -79,7 +80,7 @@ export function getDataStatus(now = Date.now()) {
     }
 
     return {
-        // Verbrauchtes Budget im rollenden Fenster, Hintergrund und Nutzer getrennt.
+        // Budget used in the rolling window, background and user separately.
         budget: {
             windowMinutes: rateLimit.windowMinutes,
             max: rateLimit.max,

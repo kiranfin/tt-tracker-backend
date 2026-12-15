@@ -6,14 +6,14 @@ export type Release = () => void;
 export type ThrottleOptions = {
     maxConcurrent: number;
     minIntervalMs: number;
-    // Obergrenze für das Tempo, wenn myTischtennis bremst (siehe slowDown).
+    // Upper limit for the pace when myTischtennis throttles (see slowDown).
     maxIntervalMs?: number;
     queueTimeoutMs: number;
     maxQueueLength: number;
-    // Hintergrundarbeit darf länger warten und hat eine eigene Warteschlange. Standard wie interaktiv.
+    // Background work may wait longer and has its own queue. Default same as interactive.
     backgroundQueueTimeoutMs?: number;
     maxBackgroundQueueLength?: number;
-    // Wird direkt vor dem Start geprüft und darf werfen, um den Wartenden abzulehnen.
+    // Checked right before the start and may throw to reject the waiting one.
     guard?: () => void;
 };
 
@@ -32,14 +32,11 @@ const SUCCESSES_BEFORE_SPEEDUP = 25;
 const SPEEDUP_FACTOR = 0.8;
 
 /**
- * Begrenzt Gleichzeitigkeit und Abstand der Requests. Wer zu früh kommt, wartet in der
- * Reihenfolge des Eintreffens, statt abgelehnt zu werden.
+ * Limits concurrency and spacing of requests. Whoever comes too early waits in order of arrival instead of being rejected.
  *
- * Interaktive Anfragen (ein Nutzer wartet) kommen vor Hintergrundarbeit dran. Hintergrundarbeit belegt
- * höchstens `maxConcurrent - 1` Plätze, damit ein Nutzer immer sofort einen freien Platz findet.
+ * Interactive requests (a user is waiting) go before background work. Background work occupies at most `maxConcurrent - 1` places so a user always finds a free place immediately.
  *
- * Das Intervall startet bei `minIntervalMs`, wird bei einem 429 verdoppelt (`slowDown`) und nach einer
- * Serie von Erfolgen (`recordSuccess`) wieder kleiner, aber nie unter `minIntervalMs`.
+ * The interval starts at `minIntervalMs`, is doubled on a 429 (`slowDown`) and shrinks again after a series of successes (`recordSuccess`), but never below `minIntervalMs`.
  */
 export class Throttle {
     private readonly queues: Record<UpstreamPriority, Waiter[]> = {
@@ -88,7 +85,7 @@ export class Throttle {
         });
     }
 
-    /** myTischtennis hat mit 429 geantwortet: Intervall verdoppeln, höchstens bis `maxIntervalMs`. */
+    /** myTischtennis answered with 429: double the interval, at most up to `maxIntervalMs`. */
     slowDown(): PaceChange | null {
         this.successStreak = 0;
 
@@ -101,7 +98,7 @@ export class Throttle {
         return this.setInterval(next);
     }
 
-    /** Nach genug Erfolgen in Folge das Intervall um 20 Prozent senken, nie unter `minIntervalMs`. */
+    /** After enough successes in a row reduce the interval by 20 percent, never below `minIntervalMs`. */
     recordSuccess(): PaceChange | null {
         if (this.currentIntervalMs <= this.options.minIntervalMs) {
             this.successStreak = 0;
@@ -146,7 +143,7 @@ export class Throttle {
         return change;
     }
 
-    /** Wer als Nächstes dran ist: Nutzer zuerst, Hintergrund nur mit Platz in seinem Anteil. */
+    /** Who is next: users first, background only with a place in its share. */
     private nextPriority(): UpstreamPriority | null {
         if (this.queues.interactive.length > 0) {
             return "interactive";

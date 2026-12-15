@@ -147,7 +147,10 @@ function parseGrant(raw: unknown): GrantInput | string {
     const ownerUserId = asString(raw.ownerUserId ?? raw.owner_user_id);
     const granteeUserId = asString(raw.granteeUserId ?? raw.grantee_user_id);
     const createdAt = toDate(raw.createdAt ?? raw.created_at);
-    const scopes = Array.isArray(raw.scopes) ? raw.scopes.filter((scope): scope is string => VALID_SCOPES.has(scope)) : [];
+    const rawScopes: unknown = raw.scopes;
+    const scopes = Array.isArray(rawScopes)
+        ? rawScopes.filter((scope): scope is string => typeof scope === "string" && VALID_SCOPES.has(scope))
+        : [];
 
     if (!id || !ownerUserId || !granteeUserId || !createdAt) {
         return `Freigabe ${id ?? "?"} unvollständig`;
@@ -201,7 +204,7 @@ function copyLegacySqlite(file: string, notes: string[]): LegacySqliteCopy | nul
 
 function selectAll(sqlite: DatabaseSync, table: string, notes: string[]): Array<Record<string, unknown>> {
     try {
-        return sqlite.prepare(`SELECT * FROM ${table}`).all() as Array<Record<string, unknown>>;
+        return sqlite.prepare(`SELECT * FROM ${table}`).all();
     } catch (error) {
         notes.push(`store.db: Tabelle ${table} nicht lesbar (${error instanceof Error ? error.message : String(error)})`);
         return [];
@@ -588,7 +591,7 @@ async function importCache(trx: Trx, file: string, report: ImportReport) {
     for (const item of parsed.entries) {
         report.tables.cache_entries.read += 1;
 
-        const [key, entry] = Array.isArray(item) ? item : [];
+        const [key, entry]: unknown[] = Array.isArray(item) ? (item as unknown[]) : [];
 
         if (typeof key !== "string" || !isRecord(entry) || typeof entry.fetchedAt !== "number" || typeof entry.expiresAt !== "number") {
             skip(counter, "Cache Eintrag ungültig");

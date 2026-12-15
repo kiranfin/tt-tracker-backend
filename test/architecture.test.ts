@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-// Feste Richtung: routes -> services -> cache | (mytt -> upstream). Nichts kürzt ab.
+// Fixed direction: routes -> services -> cache | (mytt -> upstream). Nothing takes a shortcut.
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 
@@ -18,7 +18,7 @@ function listFiles(dir: string): string[] {
 
 type Import = { file: string; target: string };
 
-/** Alle relativen Imports einer Datei als Pfad relativ zu src (mit Slash), ohne Endung. */
+/** All relative imports of a file as a path relative to src (with slash), without extension. */
 function readImports(file: string): Import[] {
     const source = readFileSync(file, "utf8");
     const pattern = /(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g;

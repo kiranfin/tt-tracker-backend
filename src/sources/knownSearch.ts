@@ -1,9 +1,9 @@
 import { getCachedValues } from "../cache/index.js";
 import type { ClubSearchItem, ClubSearchResponse, PlayerSearchItem, PlayerSearchResponse } from "../schemas.js";
 
-// Notfall Suche, wenn die Suche von myTischtennis ausfällt: durchsucht alle Spieler und Vereine,
-// die das Backend schon kennt (frühere Suchen, Vereinsspieler, Mannschaftsaufstellungen).
-// Findet nur Bekanntes, ist aber besser als gar nichts.
+// Emergency search when the search of myTischtennis is down: searches all players and clubs the backend
+// already knows (earlier searches, club players, team lineups). Only finds what is known, but better than
+// nothing.
 
 const MAX_DEPTH = 8;
 
@@ -76,7 +76,7 @@ function toClubItem(record: Record<string, unknown>): ClubSearchItem | null {
         return null;
     }
 
-    return record as ClubSearchItem;
+    return record;
 }
 
 function paginate<T>(items: T[], page: number, pagesize: number) {
@@ -107,7 +107,7 @@ export function searchKnownPlayers(params: {
             const name = `${player.firstname ?? ""} ${player.lastname ?? ""}`;
             const known = byId.get(player.internal_id);
 
-            // Einträge mit Vereinsnamen (aus der echten Suche) bevorzugen.
+            // Prefer entries with club names (from the real search).
             if (matchesQuery(name, params.query) && (!known || (!known.club_name && player.club_name))) {
                 byId.set(player.internal_id, player);
             }

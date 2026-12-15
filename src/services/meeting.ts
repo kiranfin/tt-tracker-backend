@@ -7,7 +7,10 @@ import { getRequestContext } from "../requestContext.js";
 import { getStoredMeeting, storeMeeting } from "../store/meetingStore.js";
 import { readByPolicy, type ServiceResult } from "./read.js";
 
-/** Mit Relay zahlt das Handy (Frische aus der Policy), sonst der Server (Live Spiele bleiben länger frisch). */
+/**
+ * With relay the phone pays (freshness from the policy), otherwise the server (live matches stay fresh
+ * longer).
+ */
 function meetingCacheTtlMs(value: MeetingLiveResponse) {
     const ttl = getFreshMs("MEETING", value);
 
@@ -17,9 +20,8 @@ function meetingCacheTtlMs(value: MeetingLiveResponse) {
 }
 
 /**
- * Spielbericht über Ablage und Cache. Die Meeting Route und die TTR Schätzung teilen sich den Eintrag.
- * Ein abgeschlossener Bericht liegt dauerhaft in der Ablage und wird nie wieder bei myTischtennis
- * angefragt.
+ * Match report through store and cache. The meeting route and the TTR estimate share the entry. A finished
+ * report is stored permanently and never requested from myTischtennis again.
  */
 export async function getMeeting(meetingId: string): Promise<ServiceResult<MeetingLiveResponse>> {
     const stored = await getStoredMeeting(meetingId);
@@ -53,17 +55,17 @@ export async function getMeeting(meetingId: string): Promise<ServiceResult<Meeti
 export type MeetingScoreGame = {
     name: string | null;
     type: string | null;
-    // Gewonnene Sätze je Seite, null solange unbekannt.
+    // Sets won per side, null while unknown.
     home: number | null;
     guest: number | null;
-    // Wer das Spiel gewonnen hat, null solange es offen ist.
+    // Who won the match, null while it is open.
     winner: "home" | "guest" | null;
-    // Nur Nachnamen, für Texte wie "Spiel 9: Muster gegen Beispiel".
+    // Last names only, for texts like "Match 9: Muster vs. Beispiel".
     home_players: string[];
     guest_players: string[];
 };
 
-/** Schlanker Spielstand für Benachrichtigungen und Listen (unter 3 KB statt rund 25 KB des vollen Berichts). */
+/** Slim score for notifications and lists (under 3 KB instead of about 25 KB of the full report). */
 export type MeetingScore = {
     live: boolean;
     is_completed: boolean;
@@ -82,7 +84,7 @@ export type MeetingScore = {
     gamesTotal: number;
 };
 
-// Ein Spiel gilt nach drei gewonnenen Sätzen als entschieden (Best of 5), falls myTT keinen Sieg einträgt.
+// A match counts as decided after three sets won (best of 5) if myTT enters no win.
 const SETS_TO_WIN = 3;
 
 function toNumber(value: unknown): number | null {
@@ -112,7 +114,7 @@ function lastNames(...players: unknown[]): string[] {
 }
 
 function gameWinner(game: Record<string, unknown>, home: number | null, guest: number | null) {
-    // Eingetragene Spielpunkte (1:0) sind verlässlicher als die Sätze, auch bei kampflosen Spielen.
+    // Entered match points (1:0) are more reliable than the sets, also for walkovers.
     const pointsHome = toNumber(game.matches_home);
     const pointsGuest = toNumber(game.matches_guest);
 
@@ -177,7 +179,7 @@ export function toMeetingScore(value: MeetingLiveResponse): MeetingScore | null 
     };
 }
 
-/** Wie getMeeting, aber nur der Spielstand. Gleicher Cache Eintrag, also kein zusätzlicher myTT Abruf. */
+/** Like getMeeting, but only the score. Same cache entry, so no additional myTT fetch. */
 export async function getMeetingScore(
     meetingId: string
 ): Promise<ServiceResult<MeetingScore | null>> {
@@ -187,8 +189,8 @@ export async function getMeetingScore(
 }
 
 /**
- * Schwacher ETag über die Daten ohne `meta`: er ändert sich nur, wenn sich der Stand wirklich ändert,
- * nicht mit jedem neuen Abrufzeitpunkt.
+ * Weak ETag over the data without `meta`: it only changes when the state really changes, not with every new
+ * fetch time.
  */
 export function meetingEtag(data: unknown): string {
     const hash = createHash("sha1").update(JSON.stringify(data ?? null)).digest("base64url");

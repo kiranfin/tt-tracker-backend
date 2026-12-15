@@ -12,7 +12,7 @@ export type CircuitBreakerOptions = {
     onOpen?: (reason: string, pauseMs: number) => void;
 };
 
-// Eine Probe, die nie ein Ergebnis meldet (z.B. abgebrochen), blockiert die nächste nicht ewig.
+// A probe that never reports a result (e.g. aborted) does not block the next one forever.
 const PROBE_TIMEOUT_MS = 2 * 60 * 1000;
 const PROBE_BUSY_RETRY_MS = 10 * 1000;
 
@@ -37,8 +37,8 @@ function parseRetryAfterMs(header: string | null | undefined, now: number) {
 }
 
 /**
- * Pausiert myTischtennis, wenn die Seite selbst bremst: bei einem 429 oder mehreren
- * 5xx / Netzwerkfehlern in Folge. Ohne Retry-After wächst die Pause exponentiell.
+ * Pauses myTischtennis when the site itself throttles: on a 429 or several 5xx / network errors in a row.
+ * Without Retry-After the pause grows exponentially.
  */
 export class CircuitBreaker {
     private readonly now: () => number;
@@ -48,7 +48,7 @@ export class CircuitBreaker {
     private lastReason: string | null = null;
     private lastOpenedAt = 0;
     private timesOpened = 0;
-    // Half-open: nach der Pause darf genau ein Request als Probe durch, erst sein Ergebnis entscheidet.
+    // Half-open: after the pause exactly one request may pass as a probe, only its result decides.
     private probeRequired = false;
     private probeStartedAt = 0;
     private probes = 0;
@@ -58,7 +58,7 @@ export class CircuitBreaker {
         this.now = options.now ?? Date.now;
     }
 
-    /** Setzt den Zustand zurück (Tests). */
+    /** Resets the state (tests). */
     reset() {
         this.openUntil = 0;
         this.backoffMs = 0;
@@ -76,15 +76,12 @@ export class CircuitBreaker {
         return Math.max(0, this.openUntil - this.now());
     }
 
-    /** true, wenn myTischtennis selbst gebremst hat (429 oder Kontingent), nicht bei Ausfällen. */
+    /** true if myTischtennis itself throttled (429 or quota), not for outages. */
     isRateLimited() {
         return this.lastReason === "upstream_429" || this.lastReason === "upstream_quota";
     }
 
-    /**
-     * Pausiert bis zum Ende des Kontingent Fensters, ohne den Backoff zu verändern.
-     * Eine bereits längere Pause bleibt bestehen.
-     */
+    /** Pauses until the end of the quota window without changing the backoff. An already longer pause stays. */
     pauseFor(reason: string, pauseMs: number) {
         const until = this.now() + Math.min(pauseMs, this.options.maxBackoffMs);
 
@@ -101,9 +98,9 @@ export class CircuitBreaker {
     }
 
     /**
-     * Entscheidet, ob ein Request durch darf. Nach einer Pause mit Probe Pflicht (Challenge) lässt
-     * das genau einen Request als Probe durch, alle anderen warten auf dessen Ergebnis.
-     * Der Aufrufer muss danach reportProbeSuccess, reportChallenge oder releaseProbe aufrufen.
+     * Decides whether a request may pass. After a pause that requires a probe (challenge) exactly one request
+     * passes as a probe, all others wait for its result. The caller must call reportProbeSuccess,
+     * reportChallenge or releaseProbe afterwards.
      */
     admit(): Admission {
         const remainingMs = this.remainingMs();
@@ -127,9 +124,9 @@ export class CircuitBreaker {
     }
 
     /**
-     * Für Requests, die admit() schon passiert haben und danach in der Warteschlange standen:
-     * gilt die Freigabe noch? Wurde inzwischen eine Challenge gemeldet, ist sie hinfällig,
-     * nur die Probe selbst darf trotz Probe Pflicht weiter.
+     * For requests that already passed admit() and then waited in the queue: is the permission still valid?
+     * If a challenge was reported in the meantime, it is void, only the probe itself may continue despite the
+     * probe requirement.
      */
     stillAdmitted(probe: boolean) {
         if (this.remainingMs() > 0) {
@@ -140,8 +137,8 @@ export class CircuitBreaker {
     }
 
     /**
-     * Challenge: Pause mit wachsender Dauer (base, dann Verdopplung bis max) und danach nur noch
-     * eine Probe. Meldungen von Requests, die schon vor der Pause unterwegs waren, zählen nicht doppelt.
+     * Challenge: pause with growing duration (base, then doubling up to max) and afterwards only one probe.
+     * Reports from requests that were already in flight before the pause do not count twice.
      */
     reportChallenge() {
         if (this.remainingMs() > 0) {
@@ -157,7 +154,7 @@ export class CircuitBreaker {
         this.open("upstream_challenge");
     }
 
-    /** Die Probe kam ohne Challenge zurück: wieder geschlossen, nächster Fall beginnt von vorn. */
+    /** The probe came back without a challenge: closed again, the next case starts from scratch. */
     reportProbeSuccess() {
         this.probeRequired = false;
         this.probeStartedAt = 0;
@@ -165,7 +162,7 @@ export class CircuitBreaker {
         this.backoffMs = 0;
     }
 
-    /** Die Probe wurde nicht gesendet oder blieb ohne Antwort: die nächste darf es versuchen. */
+    /** The probe was not sent or got no answer: the next one may try. */
     releaseProbe() {
         this.probeStartedAt = 0;
     }

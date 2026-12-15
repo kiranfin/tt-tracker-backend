@@ -1,5 +1,5 @@
-// Kleine Vorlage für öffentliche HTML Seiten des Backends (Konto löschen, später Teilen Seiten).
-// Alles, was von außen kommt, läuft durch escapeHtml.
+// Small template for public HTML pages of the backend (delete account, later share pages). Everything that
+// comes from outside runs through escapeHtml.
 
 export function escapeHtml(value: string): string {
     return value
@@ -31,9 +31,9 @@ small, .note { color: #5b6370; font-size: 0.875rem; }
 
 export type PageOptions = {
     title: string;
-    // Fertiges HTML, der Aufrufer muss alles Variable selbst mit escapeHtml behandeln.
+    // Finished HTML, the caller must handle everything variable with escapeHtml itself.
     body: string;
-    // Zusätzliche Tags im head, z.B. Open Graph.
+    // Additional tags in the head, e.g. Open Graph.
     head?: string;
     lang?: string;
 };

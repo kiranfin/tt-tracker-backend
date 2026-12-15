@@ -144,10 +144,10 @@ describe("snapshot upload", () => {
     });
 
     it("allows one upload per hour", async () => {
-        // Die Freigabe entsteht mit der echten Uhr, also rechnet dieser Test auch damit.
+        // The grant is created with the real clock, so this test uses it too (body included).
         await share();
 
-        // Nach der Freigabe, sonst zählt sie als neu.
+        // After the grant, otherwise it counts as new.
         const start = Date.now() + 5;
 
         await snapshots.uploadSnapshot(owner, body({ ttr: ttrPart(new Date(start).toISOString()) }), start);

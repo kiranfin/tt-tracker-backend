@@ -51,7 +51,7 @@ export async function getDbStatus(): Promise<DbStatus> {
                 (SELECT max(name) FROM ttr.kysely_migration) AS migration
         `.execute(db);
 
-        const row = rows[0]!;
+        const row = rows[0];
 
         return {
             ok: true,

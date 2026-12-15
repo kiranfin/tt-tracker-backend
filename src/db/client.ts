@@ -45,27 +45,24 @@ export function getDb(): Db {
 }
 
 /**
- * Wartet beim Start, bis Postgres antwortet (der Compose Healthcheck deckt das meist ab, das hier fängt den Rest ab).
- * Wirft nach `maxMs`, dann startet das Backend nicht.
+ * Waits at startup until Postgres answers (the Compose healthcheck usually covers this, this catches the rest).
+ * Throws after `maxMs`, in which case the backend does not start.
  */
 export async function waitForDb(maxMs = 30_000): Promise<void> {
     const deadline = Date.now() + maxMs;
-    let lastError: unknown = null;
 
     for (;;) {
         try {
             await sql`SELECT 1`.execute(getDb());
             return;
         } catch (error) {
-            // Eine fehlende Konfiguration wird nicht besser, wenn man wartet.
+            // Missing configuration does not get better by waiting.
             if (!config.db.url) {
                 throw error;
             }
 
-            lastError = error;
-
             if (Date.now() >= deadline) {
-                throw new Error(`Postgres nach ${Math.round(maxMs / 1000)} s nicht bereit: ${describeDbError(lastError)}`);
+                throw new Error(`Postgres nach ${Math.round(maxMs / 1000)} s nicht bereit: ${describeDbError(error)}`, { cause: error });
             }
 
             await new Promise((resolve) => setTimeout(resolve, 1000));
