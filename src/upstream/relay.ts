@@ -7,17 +7,17 @@ import type { UpstreamRequest, UpstreamTextResponse } from "./fetch.js";
 import { getUpstreamPriority } from "./priority.js";
 
 /*
- * Device Relay: Statt selbst bei myTischtennis anzufragen, meldet das Backend der App den fehlenden
- * Request. Die App holt ihn von ihrer eigenen IP und lädt die Rohantwort hoch. Danach läuft der
- * Load erneut und liest die Antwort hier aus der Inbox. Parser, Schemas und Validierung bleiben
- * unverändert, nur fetchUpstreamText wird umgangen.
+ * Device relay: instead of asking myTischtennis itself, the backend reports the missing request to the app.
+ * The app fetches it from its own IP and uploads the raw answer. Then the load runs again and reads the
+ * answer from the inbox here. Parser, schemas and validation stay unchanged, only fetchUpstreamText is
+ * bypassed.
  */
 
 const WINDOW_MS = 30 * 60 * 1000;
 
 type StoredRelayResponse = Pick<RelayResponse, "status" | "contentType" | "body" | "finalUrl" | "remixError">;
 
-// Ticket: das Backend hat diesem Uploader den Request gemeldet. Nur dafür darf hochgeladen werden.
+// Ticket: the backend reported the request to this uploader. Only for that an upload is allowed.
 const tickets = new Map<string, number>();
 const inbox = new Map<string, { response: StoredRelayResponse; expiresAt: number }>();
 const uploadsByUploader = new Map<string, number[]>();
@@ -28,7 +28,7 @@ function entryKey(uploader: string, id: string) {
     return `${uploader}|${id}`;
 }
 
-/** Eindeutige Kennung eines myTT Requests: Methode, Pfad, sortierte Query und ggf. Body. */
+/** Unique identifier of a myTT request: method, path, sorted query and possibly body. */
 export function relayFingerprint(request: UpstreamRequest): string {
     const query = new URLSearchParams([...request.url.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b)));
     const queryText = query.toString();
@@ -76,7 +76,7 @@ function prune(now: number) {
         }
     }
 
-    // Älteste zuerst (Map Reihenfolge ist Einfügereihenfolge).
+    // Oldest first (map order is insertion order).
     while (tickets.size + inbox.size > config.relay.maxEntries) {
         const source = inbox.size >= tickets.size ? inbox : tickets;
         const oldest = source.keys().next().value;
@@ -89,7 +89,7 @@ function prune(now: number) {
     }
 }
 
-/** Relay Zustand des laufenden Requests, nur wenn er für interaktive Arbeit gilt. */
+/** Relay state of the running request, only if it applies to interactive work. */
 export function getRelayState(): RelayContext | undefined {
     if (!config.relay.enabled || getUpstreamPriority() !== "interactive") {
         return undefined;
@@ -113,7 +113,7 @@ function toSyntheticResponse(request: UpstreamRequest, stored: StoredRelayRespon
         headers.set("x-remix-error", "1");
     }
 
-    // 204, 205 und 304 dürfen keinen Body haben, sonst wirft der Response Konstruktor.
+    // 204, 205 and 304 must not have a body, otherwise the Response constructor throws.
     const noBody = stored.status === 204 || stored.status === 205 || stored.status === 304;
     const response = new Response(noBody ? null : stored.body, { status: stored.status, headers });
 
@@ -125,8 +125,8 @@ function toSyntheticResponse(request: UpstreamRequest, stored: StoredRelayRespon
 }
 
 /**
- * Liefert die hochgeladene Antwort aus der Inbox. Fehlt sie, merkt sich der Request die Anfrage
- * (für die App) und wirft RelayRequiredError. Null heißt: Relay gilt hier nicht, normal weitermachen.
+ * Returns the uploaded answer from the inbox. If it is missing, the request remembers the ask (for the app)
+ * and throws RelayRequiredError. Null means: relay does not apply here, continue normally.
  */
 export function tryRelay(request: UpstreamRequest): UpstreamTextResponse | null {
     const relay = getRelayState();
@@ -196,8 +196,8 @@ function rejectReason(response: RelayResponse): string | null {
 }
 
 /**
- * Legt hochgeladene Antworten in die Inbox. Abgelehnte werden übersprungen (nicht geworfen).
- * Gibt die Anzahl akzeptierter Antworten zurück.
+ * Puts uploaded answers into the inbox. Rejected ones are skipped (not thrown). Returns the number of
+ * accepted answers.
  */
 export function storeRelayResponses(uploader: string, responses: RelayResponse[]): number {
     const now = Date.now();
@@ -208,9 +208,9 @@ export function storeRelayResponses(uploader: string, responses: RelayResponse[]
     for (const response of responses) {
         const key = entryKey(uploader, response.id);
 
-        // Zwei Requests desselben Geräts haben denselben Miss gemeldet, der erste Upload hat das Ticket schon
-        // verbraucht. Die Antwort liegt bereits in der Inbox: als angenommen zählen, aber nichts überschreiben.
-        // Sonst fiele der zweite Request auf den Server zurück und die Server IP zahlte doch.
+        // Two requests of the same device reported the same miss, the first upload already used the ticket.
+        // The answer is already in the inbox: count as accepted but overwrite nothing. Otherwise the second
+        // request would fall back to the server and the server IP would pay after all.
         if (!tickets.has(key) && inbox.has(key)) {
             void writeJsonLog("mytt_relay_upload", {
                 uploader,
@@ -242,7 +242,7 @@ export function storeRelayResponses(uploader: string, responses: RelayResponse[]
             continue;
         }
 
-        // Ein Ticket gilt für genau einen Upload.
+        // A ticket is valid for exactly one upload.
         tickets.delete(key);
         inbox.delete(key);
         inbox.set(key, {
@@ -265,7 +265,7 @@ export function storeRelayResponses(uploader: string, responses: RelayResponse[]
     return accepted;
 }
 
-/** Rollendes 30 Minuten Fenster pro Uploader. Zählt Antworten, nicht Uploads. */
+/** Rolling 30 minute window per uploader. Counts answers, not uploads. */
 export function allowRelayUpload(uploader: string, count = 1): boolean {
     const now = Date.now();
     const windowStart = now - WINDOW_MS;

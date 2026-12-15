@@ -5,7 +5,7 @@ import { acceptRelayUpload, buildRelayUploader } from "../services/relay.js";
 import { handleApiError } from "../utils/errors.js";
 
 export async function relayRoutes(app: FastifyInstance) {
-    // Die App lädt Rohantworten von myTischtennis hoch, die das Backend ihr vorher gemeldet hat (Device Relay).
+    // The app uploads raw answers from myTischtennis that the backend announced to it before (device relay).
     app.post("/api/relay", { bodyLimit: 6 * 1024 * 1024 }, async (request, reply) => {
         try {
             const userId = request.appUser?.id ?? null;

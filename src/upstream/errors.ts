@@ -1,7 +1,7 @@
 export class UpstreamError extends Error {
     constructor(
         message: string,
-        // HTTP Status, wenn myTischtennis geantwortet hat. Ohne Status: Netzwerk, Timeout, falsches Format.
+        // HTTP status if myTischtennis answered. Without status: network, timeout, wrong format.
         readonly status?: number
     ) {
         super(message);
@@ -17,8 +17,8 @@ export class UpstreamRateLimitError extends Error {
 }
 
 /**
- * myTischtennis leitet den Request auf die Verifizierungsseite (/verify, Bot Schutz mit Captcha)
- * um. Das ist kein Rate Limit, sondern eine Sperre der Server IP. Wird nie umgangen.
+ * myTischtennis redirects the request to the verification page (/verify, bot protection with captcha). That
+ * is no rate limit but a block of the server IP. It is never circumvented.
  */
 export class UpstreamChallengeError extends Error {
     constructor(readonly location?: string) {
@@ -28,8 +28,8 @@ export class UpstreamChallengeError extends Error {
 }
 
 /**
- * Device Relay: Die Antwort von myTischtennis fehlt noch, die App muss sie holen und hochladen.
- * Kein Ausfall von myTischtennis, deshalb kein Retry Delay und keine Fehlerzählung im Cache.
+ * Device relay: the answer from myTischtennis is still missing, the app has to fetch and upload it. No outage
+ * of myTischtennis, hence no retry delay and no error counting in the cache.
  */
 export class RelayRequiredError extends Error {
     readonly skipRetryDelay = true;
@@ -40,7 +40,7 @@ export class RelayRequiredError extends Error {
     }
 }
 
-/** Ein Gerät lädt zu viele Relay Antworten hoch. */
+/** A device uploads too many relay answers. */
 export class RelayThrottledError extends Error {
     constructor() {
         super("Too many relay uploads from this device");
@@ -48,7 +48,7 @@ export class RelayThrottledError extends Error {
     }
 }
 
-/** myTischtennis hat geantwortet, aber die Daten passen nicht mehr zum erwarteten Format. */
+/** myTischtennis answered, but the data no longer match the expected format. */
 export class UpstreamFormatError extends Error {
     constructor(
         readonly source: string,
@@ -66,10 +66,10 @@ export class UpstreamDisabledError extends Error {
     }
 }
 
-// breaker_open: myTischtennis hat gebremst (429 oder Kontingent fast leer).
-// upstream_unavailable: myTischtennis hing oder lieferte 5xx, der Breaker schont es kurz.
-// kind_budget_exhausted: die Datenart (z.B. laufende Spielberichte) hat ihren Anteil am Budget verbraucht.
-// upstream_challenge: myTischtennis verlangt eine Verifizierung, bis zur nächsten Probe wird nichts gesendet.
+// breaker_open: myTischtennis throttled (429 or quota almost empty).
+// upstream_unavailable: myTischtennis hung or returned 5xx, the breaker spares it for a short time.
+// kind_budget_exhausted: the data kind (e.g. running match reports) used up its share of the budget.
+// upstream_challenge: myTischtennis demands a verification, nothing is sent until the next probe.
 export type LocalRateLimitReason =
     | "budget_exhausted"
     | "kind_budget_exhausted"
@@ -78,7 +78,7 @@ export type LocalRateLimitReason =
     | "upstream_unavailable"
     | "upstream_challenge";
 
-/** Ein eigenes Limit greift, myTischtennis selbst wurde nicht angefragt. */
+/** An own limit applies, myTischtennis itself was not asked. */
 export class LocalRateLimitError extends Error {
     constructor(
         readonly retryAfterMs: number,

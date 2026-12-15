@@ -5,7 +5,7 @@ export type OpponentRatingRow = OpponentRatingKey & { ttr: number; ratedAt?: num
 
 const keyOf = (key: OpponentRatingKey) => `${key.meetingId}:${key.personId}`;
 
-/** Gespeicherte Gegnerwerte, Schlüssel "meetingId:personId". Fehlende Einträge fehlen in der Map. */
+/** Stored opponent values, key "meetingId:personId". Missing entries are missing in the map. */
 export function getOpponentRatings(keys: OpponentRatingKey[]) {
     const result = new Map<string, number>();
     const db = getStoreDb();
@@ -33,7 +33,7 @@ export function getOpponentRatings(keys: OpponentRatingKey[]) {
     return result;
 }
 
-/** Speichert Gegnerwerte. Ein vorhandener Wert wird nie überschrieben: der erste Stand gilt. */
+/** Stores opponent values. An existing value is never overwritten: the first state counts. */
 export function saveOpponentRatings(rows: OpponentRatingRow[], now = Date.now()) {
     const db = getStoreDb();
 

@@ -20,7 +20,8 @@ Read it before changing data flow. Server setup and operations: `README.md`.
 - Run (dev, hot reload): `npm run dev`
 - Build: `npm run build` (tsc -> `dist/`); start: `npm run start`
 - Typecheck: `npx tsc --noEmit`
-- Lint / format: none configured yet
+- Lint: `npm run lint` (ESLint 9 flat config in `eslint.config.js`, `typescript-eslint` type-aware rules for
+  `src/`, plain recommended for `test/`). Formatter: none
 - Tests: `npm test` (Node test runner via tsx, `test/*.test.ts`, setup in `test/setup.ts`)
 
 Server listens on `127.0.0.1:${PORT}` (default 4001). `.js` import specifiers in `.ts` files
@@ -45,7 +46,8 @@ Fixed layer direction, enforced by `test/architecture.test.ts`:
 - `src/upstream/`: **the only way to myTischtennis** (queue, rate window, circuit breakers,
   challenge detection, device relay). Never call `fetch` to myTischtennis anywhere else.
 - `src/store/`: SQLite (finished match reports, opponent ratings, snapshots, grants).
-- `src/schemas.ts`: Zod schemas + inferred types for upstream and response shapes.
+- `src/schemas.ts` (barrel) + `src/schemas/`: Zod schemas + inferred types per domain (player, club, league, team,
+  meeting, event).
 - Auth: `authToken.ts` (HMAC tokens), `authStore.ts`, `appUser.ts`, `authRequest.ts`.
 - myTischtennis sessions: `myttSessionStore.ts` (encrypted cookies, own vs. delegated access
   via grants/scopes `ttr:read`, `ttr_history:read`).
@@ -123,9 +125,11 @@ Mention the result in the answer ("Version: 0.3.2 (new)" or "Version: 0.3.1 (unc
 ## Code rules
 
 - **Clean code**: clear names, single responsibility, small units. Guideline: files under
-  ~300 lines, functions under ~40 lines. Split before they grow, not after. Existing large
-  files (`mytt/leagueDiscovery.ts`, `schemas.ts`, `services/compare.ts`, `mytt/androRanking.ts`)
-  get split when you work in them.
+  ~300 lines, functions under ~40 lines. Split before they grow, not after. A split
+  keeps the old path as a barrel file next to a folder of the same name (`mytt/leagueDiscovery.ts` +
+  `mytt/leagueDiscovery/`), because NodeNext does not resolve folder imports. Callers do not change.
+  Still above ~300 lines on purpose (one cohesive unit with shared module state or a single class):
+  `cache/resilientCache.ts`, `upstream/rateLimiter.ts`, `upstream/relay.ts`, and the test files.
 - **No dead code**: no unused files, exports, imports, variables, dependencies, feature flags
   or commented-out code. When you replace something, delete the old version.
 - **Types**: TypeScript `strict`, no `any`, no non-null assertions without reason. Validate
@@ -147,6 +151,6 @@ Mention the result in the answer ("Version: 0.3.2 (new)" or "Version: 0.3.1 (unc
 
 ## Definition of done
 
-Before handing work back: `npx tsc --noEmit` and `npm test` pass (report the results), no
+Before handing work back: `npx tsc --noEmit`, `npm run lint` and `npm test` pass (report the results), no
 dead code left, `ARCHITECTURE.md` / README / AGENTS.md updated if behavior or conventions
 changed, version bumped per the rules above, commit message provided.

@@ -9,7 +9,7 @@ import {
     type ShareKind
 } from "../pages/share.js";
 
-// Öffentliche HTML Seiten (kein Login, keine Daten von myTischtennis).
+// Public HTML pages (no login, no data from myTischtennis).
 
 function deleteAccountPage() {
     const email = config.contact.email;
@@ -43,7 +43,7 @@ nur auf deinem Gerät.</p>
     });
 }
 
-// Pfad Kürzel der Share Seiten: p Spieler, m Spiel, c Verein, t Mannschaft.
+// Path abbreviations of the share pages: p player, m match, c club, t team.
 const SHARE_PATHS: { path: string; kind: ShareKind }[] = [
     { path: "/s/p/:id", kind: "player" },
     { path: "/s/m/:id", kind: "match" },

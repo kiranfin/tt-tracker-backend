@@ -2,9 +2,9 @@ import { z } from "zod";
 import { config } from "../config.js";
 import { escapeHtml, renderPage } from "./html.js";
 
-// Die Seiten hinter geteilten Links (/s/p/..., /s/m/..., /s/c/..., /s/t/...). Das Backend fragt myTischtennis hier nie
-// ab: die App legt die Anzeige Daten selbst in den Link. Deshalb ist alles, was auf der Seite steht, eine Angabe des
-// Absenders, ohne Gewähr, und läuft durch escapeHtml.
+// The pages behind shared links (/s/p/..., /s/m/..., /s/c/..., /s/t/...). The backend never queries
+// myTischtennis here: the app puts the display data into the link itself. So everything on the page is a
+// claim of the sender, without guarantee, and runs through escapeHtml.
 
 export type ShareKind = "player" | "match" | "club" | "team";
 
@@ -12,7 +12,7 @@ const MAX_VALUE = 200;
 
 const Text = z.string().trim().max(MAX_VALUE).optional();
 
-// Nummern und Schlüssel der App Routen: Ziffern, Buchstaben und ein paar Trenner (Vereinsschlüssel "TTBW:123").
+// Numbers and keys of app routes: digits, letters and a few separators (club key "TTBW:123").
 export const ShareIdSchema = z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/);
 
 const QUERY_SCHEMAS = {
@@ -22,17 +22,20 @@ const QUERY_SCHEMAS = {
     match: z.object({ h: Text, a: Text, s: Text, l: Text, d: Text }),
     // n Name
     club: z.object({ n: Text }),
-    // n Name, l Liga, as Verband, g Gruppe, se Saison, ls Liga Kürzel
+    // n name, l league, as association, g group, se season, ls league abbreviation
     team: z.object({ n: Text, l: Text, as: Text, g: Text, se: Text, ls: Text })
 } as const;
 
 export type ShareQuery = Record<string, string | undefined>;
 
-/** Prüft die Query einer Share Seite. Unbekannte Felder fallen weg, zu lange oder doppelte Werte sind ein Fehler. */
+/**
+ * Validates the query of a share page. Unknown fields are dropped, values that are too long or duplicated are
+ * an error.
+ */
 export function parseShareQuery(kind: ShareKind, query: unknown): ShareQuery | null {
     const parsed = QUERY_SCHEMAS[kind].safeParse(query);
 
-    return parsed.success ? (parsed.data as ShareQuery) : null;
+    return parsed.success ? (parsed.data) : null;
 }
 
 function pathFor(kind: ShareKind, id: string, query: ShareQuery): string {
@@ -42,7 +45,7 @@ function pathFor(kind: ShareKind, id: string, query: ShareQuery): string {
     if (kind === "match") return `match/${encoded}`;
     if (kind === "club") return `club/${encoded}`;
 
-    // Die Mannschaftsseite der App braucht den Liga Zusammenhang, um zu laden.
+    // The team page of the app needs the league context to load.
     const params = [
         ["association", query.as],
         ["groupId", query.g],
@@ -58,8 +61,8 @@ function pathFor(kind: ShareKind, id: string, query: ShareQuery): string {
 }
 
 /**
- * Der Link "In der App öffnen". Android bekommt einen Intent Link, der ohne installierte App zum Store fällt, alles
- * andere das Schema der App.
+ * The "open in app" link. Android gets an intent link that falls back to the store without the app installed,
+ * everything else gets the app scheme.
  */
 export function buildOpenLink(kind: ShareKind, id: string, query: ShareQuery, userAgent: string | undefined): string {
     const path = pathFor(kind, id, query);
@@ -103,7 +106,7 @@ function contentFor(kind: ShareKind, query: ShareQuery): Content {
     return { title: query.n || "Mannschaft", lines, description: lines.join(" · ") || "Mannschaft in MyTTR Tracker" };
 }
 
-/** Die ganze Seite eines geteilten Links. */
+/** The whole page of a shared link. */
 export function renderSharePage(kind: ShareKind, id: string, query: ShareQuery, userAgent: string | undefined): string {
     const content = contentFor(kind, query);
     const open = buildOpenLink(kind, id, query, userAgent);

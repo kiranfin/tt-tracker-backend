@@ -7,7 +7,7 @@ import { allowRelayUpload, getRelayStatus, storeRelayResponses } from "../upstre
 
 export { getRelayStatus };
 
-/** Upload der App: Rohantworten von myTischtennis zu Requests, die das Backend vorher gemeldet hat. */
+/** Upload from the app: raw answers from myTischtennis to requests the backend announced before. */
 export const RelayUploadSchema = z.object({
     responses: z
         .array(
@@ -15,7 +15,8 @@ export const RelayUploadSchema = z.object({
                 id: z.string().min(1).max(2000),
                 status: z.number().int(),
                 contentType: z.string().max(200),
-                // Zeichen statt Bytes als grobe Grenze, die genaue Prüfung (Bytes) macht storeRelayResponses.
+                // Characters instead of bytes as a rough limit, the exact check (bytes) is done by
+                // storeRelayResponses.
                 body: z.string().max(config.relay.maxBodyBytes),
                 finalUrl: z.string().max(2000),
                 remixError: z.boolean().optional()
@@ -27,7 +28,7 @@ export const RelayUploadSchema = z.object({
 
 export type RelayUploadBody = z.infer<typeof RelayUploadSchema>;
 
-/** "user:<id>" für eingeloggte Nutzer, sonst "ip:<ip>". Dieselbe Regel für Abruf und Upload. */
+/** "user:<id>" for logged-in users, otherwise "ip:<ip>". Same rule for fetch and upload. */
 export function buildRelayUploader(userId: string | null | undefined, ip: string): string {
     return userId ? `user:${userId}` : `ip:${ip}`;
 }
@@ -42,7 +43,7 @@ export function acceptRelayUpload(uploader: string, body: unknown): { accepted: 
     return { accepted: storeRelayResponses(uploader, upload.responses) };
 }
 
-/** Hängt die fehlenden myTT Requests an eine Objekt Antwort. Alles andere bleibt unverändert. */
+/** Appends the missing myTT requests to an object response. Everything else stays unchanged. */
 export function attachRelayRequests(payload: unknown, misses: RelayRequest[]): unknown {
     if (misses.length === 0 || typeof payload !== "object" || payload === null || Array.isArray(payload)) {
         return payload;
@@ -51,7 +52,10 @@ export function attachRelayRequests(payload: unknown, misses: RelayRequest[]): u
     return { ...(payload as Record<string, unknown>), relay: { requests: misses } };
 }
 
-/** Fehlen für diesen Request noch Antworten vom Handy? Dann ist die Antwort unvollständig (kein 304, kein Cache). */
+/**
+ * Are answers from the phone still missing for this request? Then the response is incomplete (no 304, no
+ * cache).
+ */
 export function hasOpenRelayRequests(): boolean {
     return (getRequestContext()?.relay?.misses.length ?? 0) > 0;
 }

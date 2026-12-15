@@ -10,7 +10,7 @@ import { getMeetingScore, meetingEtag, toMeetingScore } from "../src/services/me
 import { requestContext } from "../src/requestContext.js";
 import type { MeetingLiveResponse } from "../src/schemas.js";
 
-// Gekürzter Loader einer echten Spielbericht Seite (Landesliga TTBW, 2026-11-21)
+// Shortened loader of a real match report page (Landesliga TTBW, 2026-11-21)
 const loaderData = JSON.parse(
     readFileSync(new URL("./fixtures/meeting-report-loader.json", import.meta.url), "utf8")
 ) as Record<string, unknown>;
@@ -19,7 +19,7 @@ const completed = meetingReportToApiResponse(loaderData) as MeetingLiveResponse;
 
 const player = (lastname: string, firstname = "Max") => ({ firstname, lastname, person_id: "NU1" });
 
-// Ein laufendes Spiel: ein Doppel gewonnen, ein Einzel läuft (Satz 1:1), eines hat noch nicht begonnen.
+// A running match: one double won, one single running (set 1:1), one not started yet.
 const live = {
     data: {
         live: true,
@@ -136,7 +136,7 @@ describe("toMeetingScore", () => {
         assert.ok(scoreSize < 3000, `score is ${scoreSize} bytes`);
         assert.ok(scoreSize < fullSize * 2);
 
-        // Ein Spielbericht mit 20 Spielen (Mannschaftskampf mit Doppeln) bleibt unter 3 KB.
+        // A match report with 20 matches (team match with doubles) stays under 3 KB.
         const big = {
             data: {
                 ...(live as { data: object }).data,
@@ -258,7 +258,7 @@ describe("meeting score and etag routes", () => {
 
         await plain.close();
 
-        // Wie in server.ts: der Kontext wird im onRequest Hook gesetzt und gilt für den ganzen Request.
+        // As in server.ts: the context is set in the onRequest hook and applies to the whole request.
         const app = Fastify();
 
         app.addHook("onRequest", (_request, _reply, done) => {

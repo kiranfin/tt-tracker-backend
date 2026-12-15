@@ -1,31 +1,31 @@
 /**
- * Woher ein frisch geladener Wert stammt. "html" heißt: JSON API ausgefallen, Webseite eingesprungen.
- * "relay" heißt: das Handy hat die Rohdaten bei myTischtennis geholt und hochgeladen.
+ * Where a freshly loaded value came from. "html" means the JSON API failed and the web page stepped in.
+ * "relay" means the phone fetched the raw data from myTischtennis and uploaded it.
  */
 export type LoadOrigin = "upstream" | "html" | "relay";
 
-/** Woher eine Antwort kam. "stale" ist ein abgelaufener Eintrag, der einen Fehler abfängt. */
+/** Where a response came from. "stale" is an expired entry that absorbs an error. */
 export type CacheSource = "cache" | LoadOrigin | "stale";
 
 export type CacheEntry = {
     value: unknown;
     fetchedAt: number;
     expiresAt: number;
-    // Bis dahin taugt der Eintrag als Notnagel und für stale-while-revalidate. Fehlt es (ältere
-    // gesicherte Einträge), gilt fetchedAt plus die globale Obergrenze.
+    // Until then the entry is good as a fallback and for stale-while-revalidate. If missing (older persisted
+    // entries), fetchedAt plus the global upper limit applies.
     usableUntil?: number;
     origin: LoadOrigin;
-    // Nach einem fehlgeschlagenen Load wird die kaputte Quelle bis dahin nicht erneut belastet.
+    // After a failed load the broken source is not hit again until then.
     retryAt?: number;
 };
 
 export type ReadThroughResult<T> = {
     value: T;
     source: CacheSource;
-    // Woher der Wert ursprünglich geladen wurde, auch bei Cache Treffern und stale Antworten.
+    // Where the value was originally loaded from, also for cache hits and stale responses.
     origin: LoadOrigin;
     fetchedAt: string;
 };
 
-/** Feste Dauer oder abhängig vom geladenen Wert (z.B. Live Spiele kürzer). */
+/** Fixed duration or depending on the loaded value (e.g. live matches shorter). */
 export type CacheTtl<T> = number | ((value: T) => number);

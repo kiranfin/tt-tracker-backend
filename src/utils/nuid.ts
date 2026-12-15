@@ -2,7 +2,7 @@ export function normalizeNuid(nuid: string) {
     return nuid.trim().toUpperCase();
 }
 
-/** myTischtennis erwartet für Head to Head die ID ohne NU Präfix. */
+/** For head to head myTischtennis expects the ID without the NU prefix. */
 export function toHeadToHeadOtherUser(nuid: string) {
     const normalized = normalizeNuid(nuid);
 

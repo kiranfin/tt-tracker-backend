@@ -26,16 +26,16 @@ import { normalizeNuid } from "../utils/nuid.js";
 import type { ResponseMeta } from "./read.js";
 import { toTtrData, toTtrHistoryData } from "./ttrShape.js";
 
-// Persönliche TTR Daten holt nur das Handy des Besitzers von myTischtennis. Der Server legt sie als
-// Snapshot ab, solange der Besitzer teilt, und liefert sie nur an Empfänger mit passender Freigabe.
+// Personal TTR data is only fetched from myTischtennis by the phone of the owner. The server stores it as a
+// snapshot while the owner shares and delivers it only to recipients with a matching grant.
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** Höchstens einmal pro Stunde und Nutzer. */
+/** At most once per hour and user. */
 export const SNAPSHOT_MIN_INTERVAL_MS = HOUR_MS;
 
-/** Größe des gesamten Hochladens in Zeichen. Ein Verlauf mit allen Spielen liegt weit darunter. */
+/** Size of the whole upload in characters. A timeline with all matches is far below. */
 export const SNAPSHOT_MAX_CHARS = 600_000;
 
 const MAX_HISTORY_EVENTS = 2000;
@@ -50,7 +50,7 @@ const NuidSchema = z
 
 const PartSchema = <T extends z.ZodTypeAny>(data: T) =>
     z.object({
-        // Wann das Handy die Daten bei myTischtennis geholt hat.
+        // When the phone fetched the data from myTischtennis.
         fetchedAt: z.string().datetime(),
         data
     });
@@ -60,7 +60,7 @@ export const SnapshotBodySchema = z
         nuid: NuidSchema,
         ttr: PartSchema(PlayerTtrResponseSchema).optional(),
         ttrHistory: PartSchema(PlayerTtrHistoryResponseSchema).optional(),
-        // Die hinterlegte Spieler ID ersetzen (der Nutzer hat im Profil einen anderen Spieler gewählt).
+        // Replace the stored player ID (the user chose another player in the profile).
         replacePlayer: z.boolean().optional()
     })
     .refine((body) => body.ttr || body.ttrHistory, {
@@ -92,9 +92,9 @@ function playerIdOf(nuid: string) {
 }
 
 /**
- * Speichert den Snapshot des Besitzers. Geprüft werden Schema, Größe, Alter, dass es überhaupt Empfänger
- * gibt, die Spieler ID und das Limit von einem Upload pro Stunde (eine neue Freigabe hebt es auf, damit
- * der Empfänger nicht eine Stunde warten muss).
+ * Stores the snapshot of the owner. Checked are schema, size, age, that recipients exist at all, the player
+ * ID and the limit of one upload per hour (a new grant lifts it so the recipient does not have to wait an
+ * hour).
  */
 export function uploadSnapshot(userId: string, body: SnapshotBody, now = Date.now()) {
     if (JSON.stringify(body).length > SNAPSHOT_MAX_CHARS) {
@@ -122,7 +122,7 @@ export function uploadSnapshot(userId: string, body: SnapshotBody, now = Date.no
             throw new SnapshotTooLargeError();
         }
 
-        // Gehört der Verlauf erkennbar zu einem anderen Spieler, wird er nicht angenommen.
+        // If the timeline obviously belongs to another player, it is not accepted.
         if (history.person_id && playerIdOf(normalizeNuid(history.person_id)) !== playerIdOf(body.nuid)) {
             throw new SnapshotInvalidError("person_id passt nicht zur Spieler ID");
         }
@@ -158,7 +158,7 @@ export function uploadSnapshot(userId: string, body: SnapshotBody, now = Date.no
     });
 }
 
-/** Der Besitzer beendet das Teilen der Daten, ohne Freigaben zu widerrufen. */
+/** The owner stops sharing the data without revoking grants. */
 export function removeOwnSnapshot(userId: string) {
     deleteSnapshot(userId);
 }
@@ -172,9 +172,9 @@ export type SharedPlayer = {
 };
 
 /**
- * Snapshot eines Spielers für einen Empfänger. Geliefert wird nur, was die lebende Freigabe des Besitzers
- * erlaubt: ttr:read für den aktuellen TTR, ttr_history:read für den Verlauf. Sonst SharedPlayerNotFoundError,
- * ohne zu verraten, ob es den Spieler gibt.
+ * Snapshot of a player for a recipient. Only what the live grant of the owner allows is delivered: ttr:read
+ * for the current TTR, ttr_history:read for the timeline. Otherwise SharedPlayerNotFoundError, without
+ * revealing whether the player exists.
  */
 export async function getSharedPlayer(
     requesterUserId: string,
@@ -232,7 +232,7 @@ export async function getSharedPlayer(
             meta: {
                 source: "snapshot",
                 origin: "device",
-                // Der älteste beteiligte Stand.
+                // The oldest state involved.
                 fetchedAt: new Date(Math.min(...fetchedAt)).toISOString()
             }
         };

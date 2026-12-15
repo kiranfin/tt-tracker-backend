@@ -19,10 +19,13 @@ import { runInBackground } from "../upstream/priority.js";
 import { getRelayState } from "../upstream/relay.js";
 import { buildMeta } from "../utils/responseMeta.js";
 
-/** Das `meta` Objekt jeder Antwort: Herkunft und Alter der Daten, je nach Datenart mit Zusatzfeldern. */
+/**
+ * The `meta` object of every response: origin and age of the data, with extra fields depending on the data
+ * kind.
+ */
 export type ResponseMeta = { source: string; [key: string]: unknown };
 
-/** Was jeder Service liefert: die Daten (so, wie die Route sie als `data` sendet) und ihr Meta. */
+/** What every service returns: the data (as the route sends it as `data`) and its meta. */
 export type ServiceResult<T> = { value: T; meta: ResponseMeta };
 
 export function toServiceResult<T>(
@@ -33,34 +36,32 @@ export function toServiceResult<T>(
 }
 
 /**
- * Liest eine Datenart über den Cache. Frische, Notnagel, stale-while-revalidate und Priorität kommen
- * aus der Policy Tabelle, der Cache Key vom Aufrufer (aus cacheKeys.ts).
+ * Reads a data kind through the cache. Freshness, fallback, stale-while-revalidate and priority come from the policy table, the cache key from the caller (from cacheKeys.ts).
  *
- * Ein abgelaufener Eintrag wird sofort geliefert und im Hintergrund über die Warteschlange
- * aktualisiert. Nur ein echter Cache Miss wartet auf myTischtennis.
+ * An expired entry is served immediately and refreshed in the background through the queue. Only a real cache miss waits for myTischtennis.
  */
 export async function readByPolicy<T>(params: {
     kind: DataKind;
     key: string;
     load: () => Promise<T>;
-    // Zusatzfelder fürs Meta, abhängig vom Wert (z.B. die Cache Dauer eines Spielberichts).
+    // Extra fields for the meta, depending on the value (e.g. the cache duration of a match report).
     extraMeta?: (value: T) => Record<string, unknown>;
-    // Zusatzwissen für die Frische, wird erst beim Speichern des geladenen Werts ausgewertet.
+    // Extra knowledge for the freshness, only evaluated when the loaded value is stored.
     freshContext?: () => FreshContext;
 }): Promise<ServiceResult<T>> {
     const policy = DATA_POLICIES[params.kind] as Policy<T>;
     const kindLoad = () => runWithDataKind(params.kind, params.load);
     const isBackground = policy.priority === "background";
 
-    // Device Relay gilt nur für Loads, auf die ein Nutzer wartet.
+    // Device relay only applies to loads a user is waiting for.
     const relay = isBackground ? undefined : getRelayState();
 
-    // Höchstalter nur über das Relay und nur für Datenarten, die dafür vorgesehen sind: dann holt das Handy
-    // die Daten, die Server IP zahlt nie. Ohne Relay gilt allein die Frische aus der Policy.
+    // Maximum age only over the relay and only for data kinds meant for it: then the phone fetches the data,
+    // the server IP never pays. Without relay only the freshness from the policy applies.
     const maxAgeMs = relay && policy.refreshable === true ? getRequestContext()?.maxAgeMs : undefined;
 
-    // Ohne Relay zahlt die Server IP. Dann darf ein Eintrag länger frisch bleiben (z.B. ein Live Spiel 3 statt 1 Minute).
-    // Der Wert dafür kommt aus dem aktuellen Cache Eintrag, auch wenn der schon abgelaufen ist.
+    // Without relay the server IP pays. Then an entry may stay fresh longer (e.g. a live match 3 instead of 1
+    // minute). The value for that comes from the current cache entry, even if it has already expired.
     let minFreshMs: number | undefined;
 
     if (!relay && policy.serverFresh) {
@@ -69,7 +70,7 @@ export async function readByPolicy<T>(params: {
         minFreshMs = current === undefined ? undefined : policy.serverFresh(current, Date.now());
     }
 
-    // Ob der Load dieses Aufrufs selbst lief (und nicht an einen fremden In-flight Load gehängt wurde).
+    // Whether the load of this call ran itself (and was not attached to a foreign in-flight load).
     let ownLoadRan = false;
 
     const load = async () => {
@@ -83,8 +84,8 @@ export async function readByPolicy<T>(params: {
         const servedBefore = relay.served;
         const value = await kindLoad();
 
-        // Mancher Load schluckt Teilfehler (z.B. fehlende Vereinsdaten). Ein unvollständiger Wert
-        // darf nicht gecacht werden, solange noch Antworten vom Handy fehlen.
+        // Some loads swallow partial errors (e.g. missing club data). An incomplete value must not be cached
+        // while answers from the phone are still missing.
         if (relay.misses.length > missesBefore) {
             throw new RelayRequiredError();
         }
@@ -101,12 +102,12 @@ export async function readByPolicy<T>(params: {
             key: params.key,
             ttlMs: (value: T) => getFreshMs(params.kind, value, params.freshContext?.()),
             staleMaxMs: policy.staleMax,
-            // Mit Relay soll ein abgelaufener Eintrag den Load sofort versuchen, damit hochgeladene
-            // Antworten gleich verarbeitet werden. Fehlt eine, kommt der alte Stand als "stale".
+            // With relay an expired entry should try the load right away so uploaded answers are processed
+            // immediately. If one is missing, the old state comes as "stale".
             swr: relay ? false : policy.swr,
             maxAgeMs,
             minFreshMs,
-            // Ein Fehlschlag der Server IP (Sperre, Breaker, Budget) betrifft das Handy nicht.
+            // A failure of the server IP (block, breaker, budget) does not affect the phone.
             ignoreRetryAt: relay !== undefined,
             load: isBackground ? () => runInBackground(load) : load,
             refreshLoad: () => runInBackground(kindLoad)
@@ -117,8 +118,8 @@ export async function readByPolicy<T>(params: {
     try {
         result = await read();
     } catch (error) {
-        // Wir hingen an einem laufenden Load eines anderen Requests (anderer Relay Kontext oder keiner):
-        // dessen RelayRequiredError gilt nicht für uns. Genau einmal selbst laden.
+        // We were attached to a running load of another request (other relay context or none): its
+        // RelayRequiredError does not apply to us. Load ourselves exactly once.
         if (error instanceof RelayRequiredError && !ownLoadRan) {
             result = await read();
         } else {
@@ -130,9 +131,9 @@ export async function readByPolicy<T>(params: {
 }
 
 /**
- * Terminfenster aus einem schon gecachten Spielplan. Tabelle und Bilanzen enthalten keine Termine,
- * sie richten sich nach dem Spielplan derselben Liga oder Mannschaft. Ist der nicht im Cache, fehlt
- * das Wissen (null) und die Datenart bleibt bei ihrer kurzen Standard Frische.
+ * Appointment window from an already cached schedule. Table and balances contain no appointments, they follow
+ * the schedule of the same league or team. If that is not in the cache, the knowledge is missing (null) and
+ * the data kind keeps its short default freshness.
  */
 export function matchWindowFromCachedSchedule<T>(
     scheduleKey: string,

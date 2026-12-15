@@ -3,8 +3,8 @@ import type { MeetingLiveResponse } from "../schemas.js";
 import { getStoreDb } from "./db.js";
 
 /**
- * Nur abgeschlossene Berichte kommen in die Ablage: laufende und geplante ändern sich noch.
- * Die Regel hängt an derselben Policy wie der Cache, damit beide dasselbe als "fertig" ansehen.
+ * Only finished reports go into the store: running and planned ones still change. The rule uses the same
+ * policy as the cache so both consider the same as "done".
  */
 export function isStorableMeeting(response: MeetingLiveResponse) {
     return (

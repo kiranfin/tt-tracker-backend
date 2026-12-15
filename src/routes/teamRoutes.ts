@@ -49,7 +49,7 @@ function normalizeSlug(value: string | undefined, fallback = "x"): string {
     return slug && slug.length > 0 ? slug : fallback;
 }
 
-/** Mannschaft aus Pfad und Query, oder null bei fehlenden Angaben. */
+/** Team from path and query, or null if details are missing. */
 function parseTeamRef(request: FastifyRequest): TeamRef | null {
     const params = request.params as {
         association?: string;

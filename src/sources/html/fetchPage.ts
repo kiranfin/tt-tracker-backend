@@ -10,7 +10,7 @@ const HTML_HEADERS = {
     "user-agent": html.userAgent
 };
 
-/** Holt eine Seite von myTischtennis, über denselben Throttle und Breaker wie die API. */
+/** Fetches a page from myTischtennis, through the same throttle and breaker as the API. */
 export async function fetchHtmlPage(params: {
     path: string;
     searchParams?: URLSearchParams;
@@ -18,7 +18,7 @@ export async function fetchHtmlPage(params: {
     return (await fetchHtmlPageWithUrl(params)).html;
 }
 
-/** Wie fetchHtmlPage, liefert zusätzlich die URL nach allen Weiterleitungen. */
+/** Like fetchHtmlPage, additionally returns the URL after all redirects. */
 export async function fetchHtmlPageWithUrl(params: {
     path: string;
     searchParams?: URLSearchParams;

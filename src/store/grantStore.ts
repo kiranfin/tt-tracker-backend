@@ -30,7 +30,7 @@ type GrantRow = {
     revoked_at: string | null;
 };
 
-/** Freigaben liegen in der Ablage (SQLite). Ohne Ablage gibt es keine Freigaben. */
+/** Grants live in the store (SQLite). Without a store there are no grants. */
 function requireDb(): DatabaseSync {
     const db = getStoreDb();
 
@@ -79,7 +79,7 @@ export function getGrant(id: string): MyttGrant | null {
     return row ? toGrant(row) : null;
 }
 
-/** Alle Freigaben eines Besitzers, auch widerrufene. */
+/** All grants of an owner, also revoked ones. */
 export function listGrantsByOwner(ownerUserId: string): MyttGrant[] {
     const rows = requireDb()
         .prepare("SELECT * FROM mytt_grants WHERE owner_user_id = ? ORDER BY created_at")
@@ -88,7 +88,7 @@ export function listGrantsByOwner(ownerUserId: string): MyttGrant[] {
     return rows.map(toGrant);
 }
 
-/** Alle Freigaben, die ein User erhalten hat, auch widerrufene. */
+/** All grants a user received, also revoked ones. */
 export function listGrantsByGrantee(granteeUserId: string): MyttGrant[] {
     const rows = requireDb()
         .prepare("SELECT * FROM mytt_grants WHERE grantee_user_id = ? ORDER BY created_at")
@@ -97,7 +97,7 @@ export function listGrantsByGrantee(granteeUserId: string): MyttGrant[] {
     return rows.map(toGrant);
 }
 
-/** Löscht alle Freigaben, die ein User gegeben oder erhalten hat. Ohne Ablage gibt es nichts zu löschen. */
+/** Deletes all grants a user gave or received. Without a store there is nothing to delete. */
 export function deleteGrantsForUser(userId: string): number {
     try {
         const result = requireDb()
@@ -118,7 +118,7 @@ export function markGrantRevoked(id: string, revokedAt: string) {
     requireDb().prepare("UPDATE mytt_grants SET revoked_at = ? WHERE id = ?").run(revokedAt, id);
 }
 
-/** Übernimmt Freigaben aus der alten JSON Datei. Vorhandene bleiben unverändert (auch widerrufene). */
+/** Imports grants from the old JSON file. Existing ones stay unchanged (also revoked ones). */
 export function importLegacyGrants(grants: MyttGrant[]) {
     const db = requireDb();
     const statement = db.prepare(
@@ -149,7 +149,7 @@ export function importLegacyGrants(grants: MyttGrant[]) {
     }
 }
 
-/** Freigabe, die weder widerrufen noch abgelaufen ist, unabhängig vom Scope. */
+/** Grant that is neither revoked nor expired, regardless of scope. */
 export function isGrantLive(grant: MyttGrant, now = Date.now()) {
     if (grant.revokedAt) {
         return false;

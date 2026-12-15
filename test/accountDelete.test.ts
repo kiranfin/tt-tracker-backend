@@ -40,7 +40,7 @@ before(async () => {
 
     app = Fastify();
 
-    // Wie in server.ts: ein Token eines gelöschten Kontos wird mit 401 abgelehnt.
+    // As in server.ts: a token of a deleted account is rejected with 401.
     app.addHook("preHandler", async (request, reply) => {
         try {
             await attachOptionalAppUser(request);
@@ -79,7 +79,7 @@ describe("account deletion", () => {
         const owner = await createUser("delete-owner");
         const friend = await createUser("delete-friend");
 
-        // Freigabe als Besitzer und als Empfänger, dazu ein Cookie, ein Stand und ein Reset Link.
+        // Grant as owner and as recipient, plus a cookie, a snapshot and a reset link.
         await sessions.setMyttCookieForUser({ ownerUserId: owner.user.id, cookie: "a=1; b=2" });
         await sessions.createMyttGrant({ ownerUserId: owner.user.id, granteeUserId: friend.user.id, scopes: SCOPES });
         await sessions.createMyttGrant({ ownerUserId: friend.user.id, granteeUserId: owner.user.id, scopes: SCOPES });
@@ -107,7 +107,7 @@ describe("account deletion", () => {
         assert.equal((await sessions.getMyttStatusForUser(owner.user.id)).ownSession, null);
         assert.equal(await authStore.findAppUserById(owner.user.id), null);
 
-        // Das alte Token gilt nicht mehr, der andere User bleibt.
+        // The old token is no longer valid, the other user stays.
         const me = await app.inject({
             method: "GET",
             url: "/api/auth/me",

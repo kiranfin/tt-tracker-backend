@@ -19,7 +19,7 @@ type PlacementQuery = {
 };
 
 export async function rankingRoutes(app: FastifyInstance) {
-    // Andro Rangliste (Q-TTR) in Seiten zu 20 Zeilen, höchstens 15 Seiten (myTT zeigt ohne Login 300 Zeilen).
+    // Andro ranking (Q-TTR) in pages of 20 rows, at most 15 pages (myTT shows 300 rows without a login).
     // ?country=DE|all&gender=all|male|female&association=all|<Pattern>&birthFrom&birthTo&period=current|previous&page
     app.get("/api/rankings/andro", async (request, reply) => {
         const parsed = parseAndroRankingQuery(request.query as AndroRankingQuery);
@@ -38,7 +38,7 @@ export async function rankingRoutes(app: FastifyInstance) {
         }
     });
 
-    // Ausschnitt um den eigenen Platz in der deutschen Rangliste, folgt nur dem Geschlechtsfilter.
+    // Section around the own place in the German ranking, only follows the gender filter.
     app.get("/api/rankings/andro/placement", async (request, reply) => {
         const query = request.query as PlacementQuery;
 

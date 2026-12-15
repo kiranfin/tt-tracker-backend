@@ -14,10 +14,10 @@ import {
 import { readByPolicy, type ResponseMeta, type ServiceResult } from "./read.js";
 import { toTtrData, toTtrHistoryData } from "./ttrShape.js";
 
-// Persönliche TTR Daten über die myTT Session eines Users. Dieser Weg fällt mit der Umstellung auf
-// Snapshots vom Gerät weg (Phase 4), bis dahin läuft er unverändert über den Server.
+// Personal TTR data over the myTT session of a user. This path goes away with the switch to snapshots from
+// the device (phase 4), until then it runs unchanged over the server.
 
-/** Antwort mit `error` Feld: wird nicht gecacht, ein älterer guter Cache Eintrag hat Vorrang. */
+/** Response with an `error` field: not cached, an older good cache entry takes precedence. */
 class ErrorPayload<T> extends Error {
     constructor(readonly value: T) {
         super("myTischtennis returned an error payload");
@@ -26,9 +26,8 @@ class ErrorPayload<T> extends Error {
 }
 
 /**
- * TTR Daten über den Cache, damit bei einer Störung von myTischtennis der letzte Stand kommt.
- * Der Zugriff (eigene oder freigegebene myTT Session) wird vor dem Cache geprüft, damit ein
- * Treffer nichts an User ohne Berechtigung ausliefert.
+ * TTR data through the cache so the last state is served when myTischtennis has an outage. Access (own or
+ * shared myTT session) is checked before the cache so a hit delivers nothing to users without permission.
  */
 async function readTtrData<T extends { error?: unknown }>(params: {
     requestingUserId: string;
@@ -129,10 +128,10 @@ type HeadToHeadBlock = {
     };
     stats: ReturnType<typeof buildHeadToHeadStats>;
     items: unknown[];
-    error: unknown | null;
+    error: unknown;
 };
 
-/** `onWarn` meldet, wenn nur der Head to Head Block fehlt (TTR und Verlauf bleiben nutzbar). */
+/** `onWarn` reports when only the head to head block is missing (TTR and timeline stay usable). */
 export async function comparePlayers(
     requestingUserId: string,
     leftNuid: string,

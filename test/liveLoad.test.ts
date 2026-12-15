@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 
 /*
- * Lasttest für Live Spiele: viele Zuschauer, simulierte 30 Minuten in 5 Sekunden Schritten. Die Uhr läuft über
- * mock.timers (nur Date), myTischtennis ist ein Fake fetch mit Zähler. Die Module werden erst nach dem Setzen
- * von Uhr und Umgebung geladen: Cache und Budget lesen die Uhr beim Anlegen, das Intervall der Warteschlange
- * steht beim Start der Konfiguration fest.
+ * Load test for live matches: many viewers, 30 simulated minutes in 5 second steps. The clock runs through
+ * mock.timers (Date only), myTischtennis is a fake fetch with a counter. The modules are only loaded after
+ * setting clock and environment: cache and budget read the clock on creation, the interval of the queue is
+ * fixed when the configuration starts.
  */
 
 const START = Date.parse("2026-12-05T18:00:00Z");
@@ -81,7 +81,7 @@ function resetCounters() {
     resetRelayForTests();
 }
 
-/** Zwischen den Szenarien das 30 Minuten Fenster des Budgets verstreichen lassen. */
+/** Let the 30 minute window of the budget pass between the scenarios. */
 function skipPastBudgetWindow() {
     mock.timers.tick(31 * 60_000);
 }
@@ -96,7 +96,7 @@ function relayContext(relay: RelayContext) {
     } as Parameters<typeof requestContext.run>[0];
 }
 
-/** Ein Abruf wie die App: bei fehlenden Antworten holt das "Handy" sie, lädt hoch und fragt erneut an. */
+/** A fetch like the app: if answers are missing, the "phone" fetches them, uploads and asks again. */
 async function pollWithRelay(client: number, meetingId: string): Promise<MeetingResult> {
     const uploader = `ip:10.0.1.${client}`;
 
@@ -135,13 +135,13 @@ async function pollWithRelay(client: number, meetingId: string): Promise<Meeting
 
 type Client = { relay: boolean; meetingId: string };
 
-/** Läuft die simulierte Zeit ab und lässt jeden Client alle 30 Sekunden (versetzt) abrufen. */
+/** Lets the simulated time run and every client fetch every 30 seconds (staggered). */
 async function simulate(clients: Client[], onStep?: (elapsedMs: number) => Promise<void>) {
     const sources: Record<string, number> = {};
 
     for (let elapsed = 0; elapsed < DURATION_MS; elapsed += STEP_MS) {
         for (const [index, client] of clients.entries()) {
-            // Versatz in 5 Sekunden Schritten, damit die Clients nicht gleichzeitig kommen.
+            // Offset in 5 second steps so the clients do not arrive at the same time.
             if ((elapsed - (index % 6) * STEP_MS) % POLL_EVERY_MS !== 0 || elapsed < (index % 6) * STEP_MS) {
                 continue;
             }
@@ -170,7 +170,7 @@ describe("live load", () => {
         await simulate(clients);
 
         assert.equal(fetchCounts.total, 0, "the server IP is never used");
-        // Pro Minute holt genau ein Handy den Stand, alle anderen lesen den Cache.
+        // Exactly one phone fetches the state per minute, all others read the cache.
         assert.ok(relayMisses >= 25 && relayMisses <= 32, `relay misses: ${relayMisses}`);
         assert.equal(getRateLimitStatus().byKind.MEETING?.used, 0);
     });
@@ -186,7 +186,7 @@ describe("live load", () => {
         let otherChecked = false;
 
         const sources = await simulate(clients, async (elapsed) => {
-            // Wenn die Kappung greift (Minute 20), läuft eine andere Datenart weiter durch.
+            // When the cap applies (minute 20), another data kind keeps running through.
             if (!otherChecked && elapsed >= 20 * 60_000) {
                 otherChecked = true;
 
@@ -224,7 +224,7 @@ describe("live load", () => {
             assert.ok(fetchesFor(id) <= 10, `${id}: ${fetchesFor(id)} fetches`);
         }
 
-        // Nach der Kappung gibt es den letzten Stand statt eines Fehlers (simulate wirft sonst).
+        // After the cap there is the last state instead of an error (simulate would throw otherwise).
         assert.ok((sources.stale ?? 0) > 0, "capped meetings fall back to the last score");
         assert.ok(getRateLimitStatus().used <= config.budget.per30Min);
 
@@ -237,7 +237,7 @@ describe("live load", () => {
         skipPastBudgetWindow();
         resetCounters();
 
-        // Der erste Abruf kommt vom Server (kein Eintrag), danach hält das Relay den Stand frisch.
+        // The first fetch comes from the server (no entry), afterwards the relay keeps the state fresh.
         const clients: Client[] = [
             { relay: false, meetingId: "load-mix" },
             ...Array.from({ length: 6 }, () => ({ relay: true, meetingId: "load-mix" })),

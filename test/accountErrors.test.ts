@@ -198,7 +198,7 @@ describe("password reset request", () => {
             codes.push((await post("/api/auth/request-password-reset", { email: "unbekannt@example.com" })).statusCode);
         }
 
-        // Der erste Aufruf oben zählt mit: drei erlaubt, danach 429.
+        // The first call above counts too: three allowed, then 429.
         assert.deepEqual(codes, [200, 200, 429]);
     });
 });

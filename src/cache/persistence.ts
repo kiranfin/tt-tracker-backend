@@ -22,7 +22,7 @@ export async function saveCacheToFile(cache: ResilientCache, file: string): Prom
 
     await mkdir(dirname(file), { recursive: true });
 
-    // Erst in eine Temp Datei schreiben, damit ein Abbruch die alte Datei nicht zerstört.
+    // Write to a temp file first so an abort cannot destroy the old file.
     const tempFile = `${file}.tmp`;
     await writeFile(tempFile, JSON.stringify(payload), "utf8");
     await rename(tempFile, file);

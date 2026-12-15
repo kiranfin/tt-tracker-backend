@@ -8,9 +8,10 @@ export type RequestContext = {
     ip: string;
     userAgent?: string;
     appUserId?: string | null;
-    // Gesetzt, wenn die App den Header `x-tt-relay: 1` sendet (Device Relay).
+    // Set when the app sends the header `x-tt-relay: 1` (device relay).
     relay?: RelayContext;
-    // Höchstalter der Daten aus dem Header `x-tt-max-age`. Nur im Relay Zweig gesetzt, nie für den Server selbst.
+    // Maximum age of the data from the header `x-tt-max-age`. Only set in the relay branch, never for the
+    // server itself.
     maxAgeMs?: number;
 };
 

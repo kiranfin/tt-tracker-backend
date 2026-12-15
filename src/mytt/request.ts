@@ -24,7 +24,7 @@ type Schema<T> = {
 };
 
 type JsonRequestParams<T> = {
-    // Name der Quelle für Format Fehler, Standard ist der Pfad.
+    // Name of the source for format errors, defaults to the path.
     name?: string;
     path: string;
     searchParams?: URLSearchParams;
@@ -80,18 +80,18 @@ function responseLooksLikeAuthExpired(response: Response, bodyText: string) {
     );
 }
 
-// PostgREST Fehler, wenn die Datenbank hinter myTischtennis nicht erreichbar ist
-// (PGRST000 bis PGRST003, z.B. "Could not query the database for the schema cache").
+// PostgREST error when the database behind myTischtennis is unreachable (PGRST000 to PGRST003, e.g. "Could
+// not query the database for the schema cache").
 const DATABASE_OUTAGE_CODE = /^PGRST00[0-3]$/;
 
-// Fehlertexte, wenn myTischtennis intern seine Datenbank nicht erreicht,
-// z.B. "FetchError: request to http://10.0.0.11:8000/rest/v1/rpc/search_players failed, reason: connect ECONNREFUSED".
+// Error texts when myTischtennis internally cannot reach its database, e.g. "FetchError: request to
+// http://10.0.0.11:8000/rest/v1/rpc/search_players failed, reason: connect ECONNREFUSED".
 const OUTAGE_MESSAGE = /database|schema cache|FetchError|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up/i;
 
 /**
- * Erkennt Störungen bei myTischtennis selbst. Die kommen nicht immer als 5xx, sondern auch als
- * 200 mit `error` Objekt oder als 400 mit Fehlertext. Ohne das würde eine Störung als gültige
- * leere Antwort gecacht oder als Client Fehler (4xx) ohne Fallback behandelt.
+ * Detects outages at myTischtennis itself. They do not always come as 5xx but also as 200 with an `error`
+ * object or as 400 with an error text. Without this an outage would be cached as a valid empty answer or
+ * treated as a client error (4xx) without fallback.
  */
 export function detectUpstreamOutage(response: Response, bodyText: string): string | null {
     if (response.headers.has("x-remix-error")) {
@@ -193,7 +193,7 @@ async function requestJson<T>(
         const outage = detectUpstreamOutage(response, bodyText);
 
         if (outage) {
-            // Wie ein 503: HTML Fallback und stale Cache greifen, nichts Kaputtes wird gecacht.
+            // Like a 503: HTML fallback and stale cache apply, nothing broken is cached.
             throw new UpstreamError(`myTischtennis outage: ${outage}`, 503);
         }
 
@@ -229,8 +229,8 @@ export function getJsonFromMytt<T>(params: JsonRequestParams<T>): Promise<T> {
 }
 
 /**
- * Seiten, die `?_data=<routeId>` kennen: JSON API zuerst, bei einem Fehler genau dieses Pfades
- * dieselben Loader Daten aus der normalen Webseite lesen.
+ * Pages that know `?_data=<routeId>`: JSON API first, on an error of exactly this path read the same loader
+ * data from the normal web page.
  */
 export function getRouteDataWithHtmlFallback<T>(params: {
     name: string;
@@ -238,7 +238,7 @@ export function getRouteDataWithHtmlFallback<T>(params: {
     searchParams: URLSearchParams;
     schema: Schema<T>;
     extraHeaders?: Record<string, string>;
-    // Plausibilitätsprüfung nach dem Schema, auf beiden Wegen. Wirft UpstreamFormatError.
+    // Plausibility check after the schema, on both paths. Throws UpstreamFormatError.
     validate?: (value: T, source: string) => T;
 }): Promise<T> {
     const routeId = params.searchParams.get("_data") ?? "";

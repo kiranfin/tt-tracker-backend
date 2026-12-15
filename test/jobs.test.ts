@@ -76,7 +76,7 @@ describe("background jobs", () => {
 describe("club logos", () => {
     it("answers from the cache only and lists the missing logos as pending", async () => {
         resetBreakersForTests();
-        // Eine Challenge verhindert, dass die Hintergrundjobs dieses Tests echte Abrufe starten.
+        // A challenge prevents the background jobs of this test from starting real fetches.
         reportUpstreamResult({ lane: "api", challenge: true });
 
         putCached(cacheKeys.clubHead("TTBW", "2055064"), { logoUrl: "https://logo/1" }, 60_000);

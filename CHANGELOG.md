@@ -3,6 +3,14 @@
 Newest version first. Each entry lists the work that version covers; see `AGENTS.md`
 (Versioning) for when to add to an entry and when to bump.
 
+## 0.3.2
+
+Cleanup pass (linter, large modules, comments). Ships to the server:
+
+- Fix: the history endpoint returned a fixed TTR of 0 when `ttr_last_fixed` was `null` (and `NaN` when it was missing); it is now `null`
+- Internal: ESLint with type-aware rules, shared club schedule helper instead of three copies
+- Internal: large modules split into folders behind unchanged import paths, German code comments translated to English
+
 ## 0.3.1
 
 Baseline entry, written when the changelog was introduced. Covers the work since tag `v0.3.0`:

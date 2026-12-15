@@ -10,7 +10,7 @@ import {
 import { getRouteDataFromHtml, RemixContextParseError } from "../src/sources/html/remixContext.js";
 import { parseUpstream } from "../src/upstream/parse.js";
 
-// Gekürzter Loader einer echten Spielbericht Seite (Landesliga TTBW, 2026-11-21)
+// Shortened loader of a real match report page (Landesliga TTBW, 2026-11-21)
 const loaderData = JSON.parse(
     readFileSync(new URL("./fixtures/meeting-report-loader.json", import.meta.url), "utf8")
 ) as Record<string, unknown>;

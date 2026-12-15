@@ -1,13 +1,14 @@
 {
   "name": "tt-tracker-api",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "prestart": "npm run build",
     "start": "node dist/server.js",
-    "test": "node --import tsx --import ./test/setup.ts --test test/*.test.ts"
+    "test": "node --import tsx --import ./test/setup.ts --test test/*.test.ts",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@fastify/compress": "^8.3.1",
@@ -19,9 +20,12 @@
     "zod": "^3.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.0.0",
     "@types/nodemailer": "^6.4.24",
+    "eslint": "^10.17.0",
     "tsx": "^4.0.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "typescript-eslint": "^8.76.0"
   }
 }

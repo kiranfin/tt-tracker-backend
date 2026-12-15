@@ -20,7 +20,7 @@ before(async () => {
     process.env.TTTRACKER_SESSION_STORE_FILE = join(dir, "sessions.json");
     process.env.TTTRACKER_SESSION_SECRET = "x".repeat(40);
 
-    // Alte Datei mit einer Freigabe: sie muss in die Ablage übernommen werden.
+    // Old file with a grant: it must be imported into the store.
     await writeFile(
         process.env.TTTRACKER_SESSION_STORE_FILE,
         JSON.stringify({
@@ -329,7 +329,7 @@ describe("shared player", () => {
         const created = await share();
         snapshots.uploadSnapshot(owner, body(), NOW);
 
-        // Ablauf nachträglich in die Vergangenheit setzen (die Ablage kennt kein Update, also neu anlegen).
+        // Set the expiry to the past afterwards (the store has no update, so create it again).
         const db = (await import("../src/store/db.js")).getStoreDb()!;
         db.prepare("UPDATE mytt_grants SET expires_at = ? WHERE id = ?").run(
             new Date(Date.now() - 1000).toISOString(),

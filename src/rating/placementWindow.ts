@@ -1,26 +1,22 @@
 /**
- * Rechnung für den Ausschnitt "Meine Platzierung" der Andro Rangliste. Reine Funktionen ohne Abrufe, damit sie
- * sich testen lassen. Der Service (services/androRanking.ts) holt nur, was diese Rechnung verlangt.
+ * Calculation for the "My placement" section of the Andro ranking. Pure functions without fetches so they can be tested. The service (services/androRanking.ts) only fetches what this calculation asks for.
  *
- * Hintergrund: myTT zeigt ohne Login höchstens 300 Zeilen pro Filter und liefert sie in Abrufen zu 100.
- * Wer denselben Q-TTR hat, bekommt fortlaufende Plätze. Die Gruppe mit `ttr-range = q;q` (Deutsche, gewähltes
- * Geschlecht) ist darum klein genug, um die Nachbarn eines Spielers zu finden: Die erste Zeile verrät den
- * Startplatz der Gruppe, der eigene Platz daraus die Position in der Gruppe.
+ * Background: without a login myTT shows at most 300 rows per filter and delivers them in fetches of 100. Whoever has the same Q-TTR gets consecutive ranks. The group with `ttr-range = q;q` (Germans, chosen gender) is therefore small enough to find the neighbors of a player: the first row reveals the start rank of the group, the own rank the position in the group.
  */
 
-/** Zeilen oberhalb und unterhalb der eigenen, die der Ausschnitt zeigen soll. */
+/** Rows above and below the own one that the section should show. */
 export const PLACEMENT_RADIUS = 3;
 
 /** Zeilen pro Abruf bei myTT. */
 export const CHUNK_SIZE = 100;
 
-/** Mehr Zeilen zeigt myTT ohne Login nicht. Eine Gruppe in dieser Größe ist vermutlich abgeschnitten. */
+/** myTT shows no more rows without a login. A group of this size is probably truncated. */
 export const MAX_RANKING_ROWS = 300;
 
-/** Obergrenze für Abrufe pro Ausschnitt (alle gecacht). */
+/** Upper limit for fetches per section (all cached). */
 export const MAX_PLACEMENT_REQUESTS = 3;
 
-/** Plätze eines Geschlechts zählen getrennt (`germanSexRank`), ohne Filter zählt `germanRank`. */
+/** Ranks of one gender count separately (`germanSexRank`), without a filter `germanRank` counts. */
 export type PlacementGender = "all" | "male" | "female";
 
 type RankedRow = {
@@ -40,25 +36,25 @@ function toNumber(value: unknown): number | null {
     return null;
 }
 
-/** Der Platz einer Zeile in der Wertung des Filters: Deutschland gesamt oder nach Geschlecht. */
+/** The rank of a row in the ranking of the filter: Germany overall or by gender. */
 export function placementRankOf(row: RankedRow, gender: PlacementGender): number | null {
     return toNumber(gender === "all" ? row.national_rank : row.german_sex_rank);
 }
 
-/** Zeilen, die myTT in einer Gruppe zeigt (die Antwort nennt Gesamtzahl und Deckel). */
+/** Rows myTT shows in a group (the response states the total and the cap). */
 export function reachableRows(total: number, maxRows: number | null): number {
     return maxRows !== null && maxRows > 0 ? Math.min(total, maxRows) : total;
 }
 
-/** Die Gruppe reicht bis an den Deckel: dahinter können weitere Zeilen liegen, die nicht zu sehen sind. */
+/** The group reaches the cap: more rows may lie behind it that are not visible. */
 export function isCappedGroup(rows: number): boolean {
     return rows >= MAX_RANKING_ROWS;
 }
 
 /**
- * Position des Spielers in seiner Gruppe (1 = erste Zeile), geschätzt aus den Plätzen. Die Plätze haben
- * kleine Lücken, die echte Position kann also etwas niedriger sein. Der Service prüft nach dem Abruf nach
- * und geht bei Bedarf einen Abruf weiter.
+ * Position of the player in the group (1 = first row), estimated from the ranks. The ranks have small gaps,
+ * so the real position can be slightly lower. The service checks after the fetch and moves one fetch further
+ * if needed.
  */
 export function estimatePosition(ownRank: number, groupStartRank: number): number {
     return ownRank - groupStartRank + 1;
@@ -73,8 +69,8 @@ export function chunkCountOf(rows: number): number {
 }
 
 /**
- * Welche Abrufe der Gruppe den Ausschnitt abdecken. Der Abruf mit dem Spieler steht vorn (er ist
- * Pflicht), ein zweiter kommt nur dazu, wenn der Ausschnitt eine Abruf Grenze überschreitet.
+ * Which fetches of the group cover the section. The fetch with the player comes first (it is required), a
+ * second one is only added if the section crosses a fetch boundary.
  */
 export function planGroupChunks(position: number, rows: number, radius = PLACEMENT_RADIUS) {
     const clamped = Math.min(Math.max(position, 1), Math.max(rows, 1));
@@ -88,9 +84,9 @@ export function planGroupChunks(position: number, rows: number, radius = PLACEME
 }
 
 /**
- * Wie viele Zeilen oberhalb und unterhalb am Rand der Gruppe fehlen. Diese Zeilen stehen in der
- * Nachbargruppe (Q-TTR + 1 oberhalb, Q-TTR - 1 unterhalb). Hängt die Gruppe am Deckel, fehlt unten
- * nichts Auffindbares: ihr Ende ist nicht zu sehen und die nächste Gruppe schließt nicht an.
+ * How many rows above and below are missing at the edge of the group. These rows are in the neighboring group
+ * (Q-TTR + 1 above, Q-TTR - 1 below). If the group hits the cap, nothing findable is missing below: its end
+ * is not visible and the next group does not connect.
  */
 export function neighbourShortfall(params: {
     position: number;
@@ -105,9 +101,9 @@ export function neighbourShortfall(params: {
     return { above, below };
 }
 
-/** Der Abruf, in dem der Spieler wahrscheinlicher steht, wenn er im geholten nicht war. Sonst null. */
+/** The fetch the player is more likely in if he was not in the fetched one. Otherwise null. */
 export function chunkToTryNext(params: {
-    // Plätze der Zeilen des geholten Abrufs in dessen Reihenfolge (null: ohne Platz).
+    // Ranks of the rows of the fetched batch in its order (null: without rank).
     ranks: Array<number | null>;
     ownRank: number;
     chunk: number;
@@ -131,8 +127,8 @@ export function chunkToTryNext(params: {
 }
 
 /**
- * Schneidet den Ausschnitt aus den geholten Zeilen der Gruppe (nach Position sortiert, auch mit Lücken
- * zwischen Abrufen). Gibt nur zusammenhängende Zeilen um die eigene zurück.
+ * Cuts the section from the fetched rows of the group (sorted by position, also with gaps between fetches).
+ * Returns only contiguous rows around the own one.
  */
 export function sliceWindow<T extends { position?: number | string | null }>(
     rows: T[],

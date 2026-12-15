@@ -4,10 +4,10 @@ import { StoreUnavailableError } from "./grantStore.js";
 export type SnapshotRow = {
     userId: string;
     nuid: string;
-    // Rohe myTischtennis Antworten, bereits gegen die Schemas geprüft.
-    ttr: unknown | null;
+    // Raw myTischtennis responses, already checked against the schemas.
+    ttr: unknown;
     ttrFetchedAt: number | null;
-    history: unknown | null;
+    history: unknown;
     historyFetchedAt: number | null;
     lastUploadAt: number;
 };
@@ -52,7 +52,7 @@ export function getSnapshotByUser(userId: string): SnapshotRow | null {
     return row ? toRow(row) : null;
 }
 
-/** Snapshots, die zu dieser Spieler ID hochgeladen wurden (normalerweise einer), neueste zuerst. */
+/** Snapshots uploaded for this player ID (normally one), newest first. */
 export function listSnapshotsByNuid(nuid: string): SnapshotRow[] {
     const rows = requireDb()
         .prepare("SELECT * FROM mytt_snapshots WHERE nuid = ? ORDER BY last_upload_at DESC")
@@ -62,8 +62,8 @@ export function listSnapshotsByNuid(nuid: string): SnapshotRow[] {
 }
 
 /**
- * Speichert den Snapshot eines Users. Nur die mitgeschickten Teile ändern sich, ein anderer Teil bleibt,
- * solange die Spieler ID gleich ist. Bei einer neuen Spieler ID beginnt der Snapshot von vorn.
+ * Stores the snapshot of a user. Only the parts that were sent change, another part stays as long as the
+ * player ID is the same. With a new player ID the snapshot starts from scratch.
  */
 export function saveSnapshot(params: {
     userId: string;

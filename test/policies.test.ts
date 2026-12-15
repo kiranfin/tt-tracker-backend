@@ -143,7 +143,7 @@ describe("freshness by schedule", () => {
     it("keeps the live check until the match is over", () => {
         const value = leagueSchedule("2026-10-30T15:00:00Z");
 
-        // Kurz vor Ende des Termins.
+        // Shortly before the end of the appointment.
         assert.equal(
             getFreshMs("LEAGUE_SCHEDULE", value, { now: Date.parse("2026-10-30T17:59:00Z") }),
             10 * MINUTE,
@@ -174,7 +174,7 @@ describe("freshness by schedule", () => {
     });
 
     it("treats a date without time as lasting until the end of that day", () => {
-        // Das Ende liegt am 31.10. um 00:00 UTC, in 12 Stunden. Beginn war scheinbar 21:00, also nicht laufend.
+        // The end is on 31.10. at 00:00 UTC, in 12 hours. The start was apparently 21:00, so not running.
         assert.equal(
             getFreshMs("LEAGUE_SCHEDULE", leagueSchedule("2026-10-30"), { now }),
             12 * HOUR

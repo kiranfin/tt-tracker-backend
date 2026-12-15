@@ -5,7 +5,7 @@ import { config } from "../config.js";
 
 const SCHEMA_VERSION = 2;
 
-// Berichte, die länger als zwei Saisons zurückliegen, braucht keine Schätzung mehr.
+// Reports older than two seasons are no longer needed for an estimate.
 const MEETING_MAX_AGE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
 
 let db: DatabaseSync | null = null;
@@ -70,8 +70,8 @@ function purgeOldMeetings(database: DatabaseSync, now: number) {
 }
 
 /**
- * Öffnet die Ablage beim ersten Aufruf. Ist sie abgeschaltet oder lässt sich nicht öffnen, liefert
- * die Funktion null, und alle Aufrufer arbeiten ohne Ablage weiter.
+ * Opens the store on the first call. If it is switched off or cannot be opened, the function returns null and
+ * all callers continue without a store.
  */
 export function getStoreDb(): DatabaseSync | null {
     if (opened) {
@@ -105,12 +105,12 @@ export function getStoreDb(): DatabaseSync | null {
     return db;
 }
 
-/** Schließt die Ablage, z.B. beim Beenden. */
+/** Closes the store, e.g. on exit. */
 export function closeStore() {
     try {
         db?.close();
     } catch {
-        // Beim Beenden gibt es nichts mehr zu retten.
+        // On exit there is nothing left to save.
     }
 
     db = null;

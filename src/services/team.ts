@@ -26,10 +26,10 @@ export type TeamRef = {
 type RoundFilter = "gesamt" | "vr" | "rr";
 
 /**
- * Ablage für den HTML Fallback der Teamspieler im normalen Cache. Die Vereinsliste liegt unter demselben Key
- * wie die der Vereinsroute: die Liste von der Vereinsseite hat dieselben Zeilen wie die der API, dazu Nummer
- * und Wettbewerb. Gelesen wird sie auch abgelaufen (Team IDs ändern sich in einer Saison nicht, fehlt eine,
- * holt der Fallback die Seite neu). Die Meldung gilt nur frisch, sie ändert sich mit Nachmeldungen.
+ * Store for the HTML fallback of the team players in the normal cache. The club list lives under the same key
+ * as that of the club route: the list from the club page has the same rows as the API one, plus number and
+ * competition. It is also read when expired (team IDs do not change within a season, if one is missing the
+ * fallback fetches the page again). The lineup only counts while fresh, it changes with late registrations.
  */
 const teamPagesStore: TeamPagesStore = {
     getClubTeams: (organization, clubNumber) =>
@@ -90,7 +90,7 @@ export function getTeamBalanceData(team: TeamRef, filter: RoundFilter) {
         kind: "TEAM_BALANCES",
         key: cacheKeys.teamBalances(team, filter),
         load: () => getTeamBalances({ ...team, filter }),
-        // Bilanzen ändern sich nur nach Spielen: das Fenster kommt aus dem Mannschaftsspielplan.
+        // Balances only change after matches: the window comes from the team schedule.
         freshContext: () => ({
             matchWindow: matchWindowFromCachedSchedule<TeamScheduleResponse>(
                 cacheKeys.teamSchedule(team, filter),

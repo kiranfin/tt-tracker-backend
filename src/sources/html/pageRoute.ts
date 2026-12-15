@@ -2,9 +2,9 @@ import { fetchHtmlPage } from "./fetchPage.js";
 import { getRouteDataFromHtml, type JsonRecord } from "./remixContext.js";
 
 /**
- * Gegenstück zu `getJsonFromMytt` mit `?_data=<routeId>`: lädt die normale Seite und liest daraus
- * die eingebetteten Loader Daten der Route. Das Ergebnis hat dieselbe Form wie die JSON Antwort,
- * die bestehenden zod Schemas passen also direkt.
+ * Counterpart of `getJsonFromMytt` with `?_data=<routeId>`: loads the normal page and reads the embedded
+ * loader data of the route from it. The result has the same shape as the JSON response, so the existing zod
+ * schemas fit directly.
  */
 export async function getRouteDataFromPage(params: {
     path: string;
