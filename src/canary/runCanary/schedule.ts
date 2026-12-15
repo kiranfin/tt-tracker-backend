@@ -1,16 +1,13 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { config } from "../../config.js";
-import { writeJsonLog } from "../../fileLogger.js";
+import { writeJsonLog } from "../../logger.js";
 import { sendAlertEmail } from "../../mailer.js";
 import { getJsonFromMytt } from "../../mytt/request.js";
 import { canRunBackgroundWork } from "../../upstream/rateLimiter.js";
 import { fetchHtmlPage } from "../../sources/html/fetchPage.js";
 import { CANARY_PROBES } from "../probes.js";
+import { saveCanarySnapshot } from "./snapshots.js";
 import { type CanaryDeps } from "./types.js";
 import { createCanary, messageOf } from "./runner.js";
-
-const SNAPSHOT_DIR = resolve("data/canary");
 
 const defaultDeps: CanaryDeps = {
     probes: CANARY_PROBES,
@@ -29,15 +26,7 @@ const defaultDeps: CanaryDeps = {
 
         return fetchHtmlPage({ path: probe.path, searchParams });
     },
-    saveSnapshot: async (probe, html) => {
-        await mkdir(SNAPSHOT_DIR, { recursive: true });
-
-        const file = resolve(SNAPSHOT_DIR, `${probe.name}-${new Date().toISOString().slice(0, 10)}.html`);
-
-        await writeFile(file, html, "utf8");
-
-        return file;
-    },
+    saveSnapshot: (probe, html) => saveCanarySnapshot(probe.name, html),
     sendAlert: sendAlertEmail,
     now: () => new Date()
 };

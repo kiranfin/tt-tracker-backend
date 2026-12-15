@@ -24,7 +24,7 @@ function meetingCacheTtlMs(value: MeetingLiveResponse) {
  * report is stored permanently and never requested from myTischtennis again.
  */
 export async function getMeeting(meetingId: string): Promise<ServiceResult<MeetingLiveResponse>> {
-    const stored = getStoredMeeting(meetingId);
+    const stored = await getStoredMeeting(meetingId);
 
     if (stored) {
         return {
@@ -44,7 +44,7 @@ export async function getMeeting(meetingId: string): Promise<ServiceResult<Meeti
         load: async () => {
             const response = await getMeetingLive({ meetingId });
 
-            storeMeeting(meetingId, response);
+            await storeMeeting(meetingId, response);
 
             return response;
         },

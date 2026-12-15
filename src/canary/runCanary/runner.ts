@@ -1,4 +1,4 @@
-import { writeJsonLog } from "../../fileLogger.js";
+import { writeJsonLog } from "../../logger.js";
 import { MailNotConfiguredError } from "../../mailer.js";
 import { runInBackground } from "../../upstream/priority.js";
 import { getRouteDataFromHtml, type JsonRecord } from "../../sources/html/remixContext.js";
@@ -89,7 +89,9 @@ function buildAlertText(report: CanaryReport) {
         ...problems.flatMap((probe) => [
             `${probe.name}: ${probe.status}`,
             ...probe.reasons.map((reason) => `  - ${reason}`),
-            ...(probe.snapshotFile ? [`  Seite gespeichert: ${probe.snapshotFile}`] : []),
+            ...(probe.snapshotId
+                ? [`  Seite gespeichert: Snapshot ${probe.snapshotId} (GET /api/admin/canary/snapshots/${probe.snapshotId} mit x-api-key)`]
+                : []),
             ""
         ]),
         `Lauf: ${report.startedAt}`
@@ -112,14 +114,14 @@ export function createCanary(deps: CanaryDeps) {
 
             if (result.status !== "ok") {
                 if (html) {
-                    result.snapshotFile = await deps.saveSnapshot(probe, html).catch(() => undefined);
+                    result.snapshotId = await deps.saveSnapshot(probe, html).catch(() => undefined);
                 }
 
                 void writeJsonLog("canary_problem", {
                     probe: result.name,
                     status: result.status,
                     reasons: result.reasons,
-                    snapshotFile: result.snapshotFile
+                    snapshotId: result.snapshotId
                 });
             }
 

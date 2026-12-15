@@ -1,6 +1,6 @@
 import { config } from "../config.js";
 import { markLoadOrigin } from "../cache/index.js";
-import { writeJsonLog } from "../fileLogger.js";
+import { writeJsonLog } from "../logger.js";
 import { getRequestContext } from "../requestContext.js";
 import {
     LocalRateLimitError,

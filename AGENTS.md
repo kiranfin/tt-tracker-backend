@@ -14,8 +14,9 @@ Read it before changing data flow. Server setup and operations: `README.md`.
 ## Stack and commands
 
 - Stack: Fastify 5 (+ `@fastify/cors`, `@fastify/compress`), TypeScript (ESM, `NodeNext`, `strict`), Zod, dotenv, cheerio (HTML
-  fallback), nodemailer, `node:sqlite` (Node 22.5+). State: SQLite in `data/store.db`,
-  JSON stores and the persisted cache in `data/`, in-memory maps.
+  fallback), nodemailer, Kysely + `pg` (Postgres 17). State: everything durable lives in Postgres (accounts, reset
+  tokens, grants, snapshots, meeting reports, opponent ratings, the persisted cache, canary pages); in-memory maps
+  for the live cache. Tests run against PGlite.
 - Install: `npm install`
 - Run (dev, hot reload): `npm run dev`
 - Build: `npm run build` (tsc -> `dist/`); start: `npm run start`
@@ -23,12 +24,15 @@ Read it before changing data flow. Server setup and operations: `README.md`.
 - Lint: `npm run lint` (ESLint 9 flat config in `eslint.config.js`, `typescript-eslint` type-aware rules for
   `src/`, plain recommended for `test/`). Formatter: none
 - Tests: `npm test` (Node test runner via tsx, `test/*.test.ts`, setup in `test/setup.ts`)
+- Schema: `npm run migrate` applies the migrations in `src/db/migrations/` (role `ttr_owner`); in Docker the
+  `migrate` service does it before the backend starts
 
 Server listens on `127.0.0.1:${PORT}` (default 4001). `.js` import specifiers in `.ts` files
 are **required** (NodeNext ESM); keep them. In production it runs in Docker (`Dockerfile` +
 `docker-compose.yml`, see README): the container binds `0.0.0.0`, the host publishes it on
-`127.0.0.1:${PORT}`, and `data/` + `logs/` are bind-mounted. Keep `CMD ["node", ...]` (not
-npm) so SIGTERM reaches the server and the cache is flushed on `docker compose down`.
+`127.0.0.1:${PORT}`. The backend container has no volumes and a read only file system, the data lives in the
+`db` container (named volume `pgdata`), logs go to stdout. Keep `CMD ["node", ...]` (not npm) so SIGTERM
+reaches the server and the cache is flushed to Postgres on `docker compose down`.
 
 ## Layout
 
@@ -45,12 +49,16 @@ Fixed layer direction, enforced by `test/architecture.test.ts`:
 - `src/sources/`: fallbacks (`fetchWithFallback`, `html/` page parsing), plausibility checks.
 - `src/upstream/`: **the only way to myTischtennis** (queue, rate window, circuit breakers,
   challenge detection, device relay). Never call `fetch` to myTischtennis anywhere else.
-- `src/store/`: SQLite (finished match reports, opponent ratings, snapshots, grants).
+- `src/db/`: Postgres access (Kysely client, schema types, migrations, migrator, status, error mapping) and the
+  one-time `importLegacy.ts` for the old file storage. `src/` must not import `fs` or `node:sqlite` anywhere else
+  (`test/architecture.test.ts`).
+- `src/store/`: Postgres stores (finished match reports, opponent ratings, snapshots, grants).
 - `src/schemas.ts` (barrel) + `src/schemas/`: Zod schemas + inferred types per domain (player, club, league, team,
   meeting, event).
-- Auth: `authToken.ts` (HMAC tokens), `authStore.ts`, `appUser.ts`, `authRequest.ts`.
-- myTischtennis sessions: `myttSessionStore.ts` (encrypted cookies, own vs. delegated access
-  via grants/scopes `ttr:read`, `ttr_history:read`).
+- Auth: `authToken.ts` (HMAC tokens), `authStore.ts` (accounts), `passwordResetStore.ts`, `appUser.ts`,
+  `authRequest.ts`.
+- Grants: `services/grants.ts` (sharing the own TTR snapshot with other users via scopes `ttr:read`,
+  `ttr_history:read`). The server holds no myTischtennis cookies any more; the old cookie routes answer 410.
 - `src/utils/errors.ts`: `handleApiError` maps typed errors to HTTP + the error envelope.
 
 Device relay: the app may fetch cache misses itself, but the backend alone builds the URLs,
@@ -60,19 +68,19 @@ never relay requests with a cookie.
 ## Environment
 
 Copy `.env.example` to `.env`; it documents every variable. Key ones: `PORT`, `HOST`,
-`MYTT_UPSTREAM_ENABLED`, the `MYTT_*` budget/throttle values, `RELAY_*`, `STORE_ENABLED`,
-`TTTRACKER_API_KEY` (guards `/debug/status` and `/api/admin/*` via `x-api-key`),
-`TTTRACKER_AUTH_SECRET` and `TTTRACKER_SESSION_SECRET` (**min 32 chars**), SMTP settings,
+`DATABASE_URL` (required, role `ttr_app`), `DB_POOL_MAX`, `MYTT_UPSTREAM_ENABLED`, the `MYTT_*`
+budget/throttle values, `RELAY_*`, `TTTRACKER_API_KEY` (guards `/debug/status` and `/api/admin/*` via
+`x-api-key`), `TTTRACKER_AUTH_SECRET` (**min 32 chars**), SMTP settings,
 `TTTRACKER_DEV_USER_HEADER_ENABLED` (dev-only `x-tt-user-id` fake login).
 
-Secrets stay server-side. `data/` holds user records, encrypted myTischtennis session
-cookies and the SQLite store: treat it as sensitive, never commit or log it.
+Secrets stay server-side. The database holds accounts (password hashes), grants and snapshots, and the
+backups in the `pgbackups` volume contain the same: treat both as sensitive, never commit or log them.
 
 ## Error contract
 
 Every error response is `{ error: { code, message, details? } }`. Known codes include
-`INVALID_INPUT`, `INVALID_TOKEN`, `APP_USER_REQUIRED`, `MYTT_ACCOUNT_REQUIRED`,
-`MYTT_AUTH_EXPIRED` / `MYTT_SHARED_SESSION_EXPIRED`, `RATE_LIMITED` (with `Retry-After`),
+`INVALID_INPUT`, `INVALID_TOKEN`, `APP_USER_REQUIRED`, `APP_UPDATE_REQUIRED` (410, retired routes),
+`ACCOUNT_STORE_UNAVAILABLE` (503), `RATE_LIMITED` (with `Retry-After`),
 `UPSTREAM_DISABLED`, `UPSTREAM_ERROR`, `INTERNAL_ERROR`. Messages are German (user-facing).
 Throw the typed errors and let `handleApiError` map them. The app depends on these codes:
 changing one is a breaking change for `kiranfin/TTRTracker`.

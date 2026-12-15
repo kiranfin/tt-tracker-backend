@@ -1,5 +1,6 @@
 import type { FastifyRequest } from "fastify";
 import { findAppUserById, type PublicAppUser } from "./authStore.js";
+import { AccountStoreUnavailableError } from "./db/errors.js";
 import { InvalidTokenError, verifyAccessToken } from "./authToken.js";
 
 declare module "fastify" {
@@ -27,7 +28,22 @@ export async function attachOptionalAppUser(request: FastifyRequest) {
     }
 
     const tokenUser = verifyAccessToken(token);
-    const user = await findAppUserById(tokenUser.id);
+    let user: PublicAppUser | null;
+
+    try {
+        user = await findAppUserById(tokenUser.id);
+    } catch (error) {
+        // Ist die Datenbank nicht erreichbar, gilt die Identität aus dem (signierten) Token. Sonst würde jeder Request
+        // mit Token abgelehnt, auch die öffentlichen, die aus dem Cache kämen, und die App würde den User ausloggen.
+        // Alles, was die Datenbank braucht, scheitert danach ohnehin mit 503.
+        if (error instanceof AccountStoreUnavailableError) {
+            request.appUser = { id: tokenUser.id, username: tokenUser.username };
+
+            return request.appUser;
+        }
+
+        throw error;
+    }
 
     if (!user) {
         throw new InvalidTokenError();

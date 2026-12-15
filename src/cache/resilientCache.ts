@@ -60,7 +60,10 @@ export class ResilientCache {
     private readonly entries = new Map<string, CacheEntry>();
     private readonly inFlight = new Map<string, Promise<LoadedValue>>();
     private readonly now: () => number;
-    private unsavedChanges = false;
+    // Zählt jede Änderung der Einträge. Das Sichern merkt sich den Stand vor dem Schreiben und meldet danach nur
+    // "gesichert", wenn sich währenddessen nichts geändert hat.
+    private changes = 0;
+    private savedChanges = 0;
 
     private readonly counters = {
         hits: 0,
@@ -95,7 +98,7 @@ export class ResilientCache {
             origin
         });
 
-        this.unsavedChanges = true;
+        this.changes += 1;
         this.evict();
     }
 
@@ -202,7 +205,12 @@ export class ResilientCache {
     }
 
     get hasUnsavedChanges() {
-        return this.unsavedChanges;
+        return this.changes !== this.savedChanges;
+    }
+
+    /** Stand des Änderungszählers. Vor dem Sichern lesen und danach an `markSaved` geben. */
+    get changeCount() {
+        return this.changes;
     }
 
     /** All values that are still usable as a fallback (fresh or stale), e.g. for a local search. */
@@ -216,8 +224,9 @@ export class ResilientCache {
         return [...this.entries.entries()];
     }
 
-    markSaved() {
-        this.unsavedChanges = false;
+    /** Meldet den Stand `changeCount` als gesichert. Ist inzwischen etwas dazugekommen, bleibt der Cache "ungesichert". */
+    markSaved(changeCount = this.changes) {
+        this.savedChanges = Math.max(this.savedChanges, changeCount);
     }
 
     /** Takes over persisted entries as far as they are still usable as a fallback. Existing ones stay. */

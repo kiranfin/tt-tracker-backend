@@ -4,7 +4,7 @@ import { getMeeting } from "../../services/meeting.js";
 import { lookupPublicPlayer } from "../../services/rating.js";
 import { normalizePlayerId, toPublicRating, type PlayerRating } from "../../mytt/rating.js";
 import { asNullableNumber } from "../../mytt/values.js";
-import { hasStoredMeeting } from "../../store/meetingStore.js";
+import { getStoredMeetingIds, hasStoredMeeting } from "../../store/meetingStore.js";
 import { getOpponentRatings, opponentRatingKey, saveOpponentRatings, type OpponentRatingRow } from "../../store/opponentRatingStore.js";
 import { runInBackground } from "../../upstream/priority.js";
 import { getCurrentSeasonSegment, getDefaultSeasonDates } from "../../utils/season.js";
@@ -75,7 +75,7 @@ async function loadOpponentRatings(singles: PlayerSingle[]) {
             personId: normalizePlayerId(single.opponent.personId)
         });
 
-    const ratings = getOpponentRatings(
+    const ratings = await getOpponentRatings(
         singles.map((single) => ({
             meetingId: single.meetingId,
             personId: normalizePlayerId(single.opponent.personId)
@@ -142,7 +142,7 @@ async function loadOpponentRatings(singles: PlayerSingle[]) {
         }
     }
 
-    saveOpponentRatings(fresh);
+    await saveOpponentRatings(fresh);
 
     return { ratings, keyOf, deferred };
 }
@@ -212,7 +212,8 @@ export async function estimatePlayerTtr(params: {
         .filter((meeting) => !isSkippedForNow(meeting.id, now));
 
     // 1. Stored reports cost no upstream request. They reveal the team(s) of the player.
-    const stored = candidates.filter((meeting) => hasStoredMeeting(meeting.id));
+    const storedIds = await getStoredMeetingIds(candidates.map((meeting) => meeting.id));
+    const stored = candidates.filter((meeting) => storedIds.has(meeting.id));
     const ownTeamIds = new Set<string>();
 
     const storedReports = await mapWithConcurrency(stored, TTR_ESTIMATE.CONCURRENCY, async (meeting) => {
@@ -238,7 +239,7 @@ export async function estimatePlayerTtr(params: {
     // 2. Missing reports: first the matches of his team, then only a few of the others, at most
     // MAX_NEW_MEETINGS per request.
     const ordered = prioritizeMeetings(candidates, ownTeamIds, TTR_ESTIMATE.MAX_OTHER_TEAM_MEETINGS);
-    const plan = planMeetingScan(ordered, hasStoredMeeting, TTR_ESTIMATE.MAX_NEW_MEETINGS);
+    const plan = planMeetingScan(ordered, (id) => storedIds.has(id), TTR_ESTIMATE.MAX_NEW_MEETINGS);
 
     const loadedReports = await mapWithConcurrency(plan.toLoad, TTR_ESTIMATE.CONCURRENCY, (meeting) =>
         runInBackground(async () => {
@@ -246,7 +247,7 @@ export async function estimatePlayerTtr(params: {
                 const report = await getMeeting(meeting.id);
 
                 // Not stored does not mean not finished: do not retry on every request.
-                if (!hasStoredMeeting(meeting.id)) {
+                if (!(await hasStoredMeeting(meeting.id))) {
                     unfinishedMeetings.set(meeting.id, now + UNFINISHED_RETRY_MS);
                 }
 

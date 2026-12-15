@@ -1,5 +1,5 @@
 import { config } from "../../config.js";
-import { writeJsonLog } from "../../fileLogger.js";
+import { writeJsonLog } from "../../logger.js";
 import { getRequestContext } from "../../requestContext.js";
 import { UpstreamChallengeError, UpstreamDisabledError } from "../errors.js";
 import { getDataKind } from "../dataKind.js";

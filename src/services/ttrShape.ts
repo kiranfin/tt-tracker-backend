@@ -1,6 +1,10 @@
 import type { PlayerTtrHistoryResponse, PlayerTtrResponse } from "../schemas.js";
 import { asNullableNumber } from "../mytt/values.js";
-import { hasAuthError } from "./compare.js";
+
+/** True when the raw myTischtennis response carries an `error` field. */
+export function hasAuthError(response: { error?: unknown }) {
+    return response.error !== null && response.error !== undefined;
+}
 
 /** The shape in which the app gets current TTR and timeline (from the raw myTischtennis response). */
 export function toTtrData(nuid: string, raw: PlayerTtrResponse) {

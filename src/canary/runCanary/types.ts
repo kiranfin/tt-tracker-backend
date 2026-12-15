@@ -13,8 +13,9 @@ export type ProbeResult = {
     status: ProbeStatus;
     reasons: string[];
     durationMs: number;
-    // Stored page, as a fixture for the fix.
-    snapshotFile?: string;
+    // Stored page (table canary_snapshots), as a fixture for the fix.
+    // Available at GET /api/admin/canary/snapshots/:id.
+    snapshotId?: string;
 };
 
 export type CanaryReport = {
@@ -29,6 +30,7 @@ export type CanaryDeps = {
     probes: CanaryProbe[];
     fetchApi: (probe: CanaryProbe) => Promise<unknown>;
     fetchHtml: (probe: CanaryProbe) => Promise<string>;
+    // Returns the ID of the stored page.
     saveSnapshot: (probe: CanaryProbe, html: string) => Promise<string | undefined>;
     sendAlert: (subject: string, text: string) => Promise<void>;
     now: () => Date;

@@ -10,7 +10,7 @@ import {
     type EventSummary
 } from "./schemas.js";
 import { getRequestContext } from "./requestContext.js";
-import { writeJsonLog } from "./fileLogger.js";
+import { writeJsonLog } from "./logger.js";
 import {
     UpstreamDisabledError,
     UpstreamError

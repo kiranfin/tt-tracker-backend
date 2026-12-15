@@ -1,8 +1,3 @@
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
-// Tests should not write to logs/requests.jsonl of the running backend.
-process.env.TTTRACKER_LOG_FILE = join(tmpdir(), "tttracker-test-requests.jsonl");
-
-// The store runs in memory so tests write nothing to disk.
-process.env.STORE_FILE = ":memory:";
+// The tests run with PGlite, a real connection is never opened. The value only prevents the startup abort
+// caused by missing configuration.
+process.env.DATABASE_URL ??= "postgres://test:test@127.0.0.1:1/test";

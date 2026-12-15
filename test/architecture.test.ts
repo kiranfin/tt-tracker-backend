@@ -46,7 +46,21 @@ function violations(fromDir: string, forbidden: string[]) {
     );
 }
 
+// Das Backend ist zustandslos (read only Dateisystem): alles Dauerhafte liegt in Postgres, geloggt wird nach stdout.
+// Einzige Ausnahme ist das Import Werkzeug (Phase E), das die alten Dateien liest.
+const FILE_ACCESS_ALLOWED = new Set(["db/importLegacy.ts"]);
+const FORBIDDEN_MODULES = /(?:from|import)\s*\(?\s*["'](?:node:)?(?:fs|fs\/promises|sqlite)["']/;
+
 describe("architecture", () => {
+    it("does not touch the file system or SQLite in src", () => {
+        const offenders = listFiles(SRC)
+            .map((file) => relative(SRC, file).split(sep).join("/"))
+            .filter((file) => !FILE_ACCESS_ALLOWED.has(file))
+            .filter((file) => FORBIDDEN_MODULES.test(readFileSync(join(SRC, file), "utf8")));
+
+        assert.deepEqual(offenders, []);
+    });
+
     it("scans the source tree", () => {
         assert.ok(allImports.length > 50);
     });

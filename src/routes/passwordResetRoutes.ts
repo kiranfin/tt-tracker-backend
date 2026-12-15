@@ -15,7 +15,7 @@ import {
     InvalidResetTokenError
 } from "../passwordResetStore.js";
 import { describeMailError, isMailConfigured, type MailError, sendPasswordResetEmail } from "../mailer.js";
-import { writeJsonLog } from "../fileLogger.js";
+import { writeJsonLog } from "../logger.js";
 import { checkPasswordResetRequest } from "../passwordResetRateLimit.js";
 import { getRequiredAppUserId } from "../appUser.js";
 import { handleApiError } from "../utils/errors.js";

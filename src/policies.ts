@@ -138,9 +138,7 @@ export const DATA_POLICIES = {
     PLAYER_SEARCH: policy<unknown>(DAY),
     CLUB_SEARCH: policy<unknown>(DAY),
 
-    // Players (the personal TTR paths go away with phase 4)
-    PLAYER_TTR: policy<unknown>(30 * MINUTE, { swr: false }),
-    PLAYER_TTR_HISTORY: policy<unknown>(HOUR, { swr: false }),
+    // Players
     // Incomplete estimate (pending): cache only briefly, the next call loads the next stage.
     PLAYER_TTR_ESTIMATE: policy<{ coverage: { pending: number } }>(30 * MINUTE, {
         isEmpty: (estimate) => estimate.coverage.pending > 0,

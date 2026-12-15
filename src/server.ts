@@ -15,29 +15,41 @@ import { eventRoutes } from "./routes/eventRoutes.js";
 import { adminRoutes } from "./routes/adminRoutes.js";
 import { getLastCanaryReport, startCanarySchedule } from "./canary/runCanary.js";
 import { getMailStatus, verifyMailTransport } from "./mailer.js";
-import { getBackgroundJobStatus } from "./services/jobs.js";
+import { getBackgroundJobStatus, startMaintenanceSchedule, stopMaintenanceSchedule } from "./services/jobs.js";
 import { getDataStatus } from "./services/status.js";
 import { getChallengeStatus, getRateLimitStatus } from "./upstream/rateLimiter.js";
-import { flushCacheToDisk, getCacheStatus, initCachePersistence } from "./cache/index.js";
-import { closeStore, getStoreDb, getStoreStatus } from "./store/db.js";
+import { flushCache, getCacheStatus, initCachePersistence } from "./cache/index.js";
 import { getUpstreamUsage } from "./upstream/tracker.js";
 import { requestContext, type RequestContext } from "./requestContext.js";
 import { config } from "./config.js";
 import { relayRoutes } from "./routes/relayRoutes.js";
 import { attachRelayRequests, buildRelayUploader, getRelayStatus } from "./services/relay.js";
-import { writeJsonLog } from "./fileLogger.js";
+import { writeJsonLog } from "./logger.js";
 import { myttSessionRoutes } from "./routes/myttSessionRoutes.js";
 import { authRoutes } from "./routes/authRoutes.js";
 import { passwordResetRoutes } from "./routes/passwordResetRoutes.js";
 import { pageRoutes } from "./routes/pageRoutes.js";
 import { attachOptionalAppUser } from "./authRequest.js";
-import { getAccountStoreStatus } from "./authStore.js";
 import { getRequestContext } from "./requestContext.js";
+import { closeDb, waitForDb } from "./db/client.js";
+import { getDbStatus } from "./db/status.js";
+
+// Ohne Postgres startet das Backend nicht: erst warten (bis 30 s), dann mit klarer Meldung abbrechen.
+if (!config.db.url) {
+    console.error(
+        "DATABASE_URL fehlt. Beispiel: postgres://ttr_app:<passwort>@db:5432/ttr. Mit Docker baut docker-compose.yml sie aus DB_APP_PASSWORD."
+    );
+    process.exit(1);
+}
+
+try {
+    await waitForDb();
+} catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+}
 
 await initCachePersistence();
-
-// Open the store at startup (cleans up old reports on the way). Without a store everything keeps running.
-getStoreDb();
 
 const app = Fastify({
     logger: true,
@@ -189,13 +201,12 @@ app.addHook("preSerialization", async (_request, _reply, payload) => {
 
 app.get("/debug/status", async () => {
     return {
-        accounts: await getAccountStoreStatus(),
+        db: await getDbStatus(),
         challenge: getChallengeStatus(),
         backgroundJobs: getBackgroundJobStatus(),
         rateLimit: getRateLimitStatus(),
         data: getDataStatus(),
         cache: getCacheStatus(),
-        store: getStoreStatus(),
         upstream: getUpstreamUsage(),
         relay: getRelayStatus(),
         canary: getLastCanaryReport(),
@@ -233,18 +244,25 @@ try {
 
     app.log.info(`Server läuft auf http://${host}:${port}`);
 
-    startCanarySchedule();
+    // Der Header x-tt-user-id ist ein Fake Login ohne Passwort. In Produktion darf er nie an sein.
+    if (process.env.NODE_ENV === "production" && process.env.TTTRACKER_DEV_USER_HEADER_ENABLED === "true") {
+        app.log.warn(
+            "TTTRACKER_DEV_USER_HEADER_ENABLED=true in production: anyone can act as any user with the x-tt-user-id header. Set it to false."
+        );
+    }
 
-    // Accounts and reset tokens live in data/. If the folder is not writable (a Docker volume owned by
-    // another user), registration and password reset fail with a server error. That should show up in the
-    // log.
-    void getAccountStoreStatus().then((status) => {
-        if (status.writable && status.readable) {
-            app.log.info("Account store ok");
+    startCanarySchedule();
+    startMaintenanceSchedule();
+
+    // Accounts, reset tokens and grants live in Postgres. If the tables are missing (migration did not run) or the
+    // DB is not reachable, registration and grants fail. That should show up in the log right at startup.
+    void getDbStatus().then((status) => {
+        if (status.ok) {
+            app.log.info({ migration: status.migration }, "Database ok");
         } else {
             app.log.error(
-                { accounts: status },
-                "Account store not usable: registration and password reset will fail. In Docker run: sudo chown -R 1000:1000 data logs"
+                { db: status },
+                "Database not usable: accounts and grants will fail. Run the migrate service (docker compose run --rm migrate)"
             );
         }
     });
@@ -259,13 +277,22 @@ try {
         }
     });
 
-    // Persist the cache before exiting so a restart does not begin with an empty cache.
+    // Persist the cache before exiting so a restart does not begin with an empty cache. If something hangs, the
+    // timer ends the process after 20 s (Docker waits 30 s before it sends SIGKILL).
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
         process.once(signal, () => {
+            setTimeout(() => {
+                console.error("Shutdown dauert zu lange, Prozess wird beendet.");
+                process.exit(1);
+            }, 20_000).unref();
+
+            stopMaintenanceSchedule();
+
             void app
                 .close()
-                .then(() => flushCacheToDisk())
-                .then(() => closeStore())
+                .then(() => flushCache())
+                .then(() => closeDb())
+                .catch((error) => console.error("Fehler beim Beenden", error))
                 .finally(() => process.exit(0));
         });
     }

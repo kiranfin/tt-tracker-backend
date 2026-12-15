@@ -4,17 +4,11 @@ import { getRequiredAppUserId } from "../appUser.js";
 import { findAppUserById, findAppUserByUsername } from "../authStore.js";
 import {
     createMyttGrant,
-    deleteMyttCookieForUser,
     getMyttStatusForUser,
     listMyttGrantsForOwner,
-    revokeMyttGrant,
-    setMyttCookieForUser
-} from "../myttSessionStore.js";
-import { handleApiError } from "../utils/errors.js";
-
-const CookieBodySchema = z.object({
-    cookie: z.string().min(5)
-});
+    revokeMyttGrant
+} from "../services/grants.js";
+import { AppUpdateRequiredError, handleApiError } from "../utils/errors.js";
 
 const GrantBodySchema = z
     .object({
@@ -43,30 +37,14 @@ export async function myttSessionRoutes(app: FastifyInstance) {
         }
     });
 
-    app.put("/api/me/mytt/cookie", async (request, reply) => {
-        try {
-            const userId = getRequiredAppUserId(request);
-            const body = CookieBodySchema.parse(request.body);
-
-            await setMyttCookieForUser({
-                ownerUserId: userId,
-                cookie: body.cookie
-            });
-
-            return {
-                ok: true
-            };
-        } catch (error) {
-            request.log.error(error);
-            return handleApiError(error, reply);
-        }
-    });
+    // Der Cookie liegt nur noch auf dem Gerät: Hochladen geht nicht mehr, Löschen ist ein No-op für alte App Versionen.
+    app.put("/api/me/mytt/cookie", async (_request, reply) =>
+        handleApiError(new AppUpdateRequiredError(), reply)
+    );
 
     app.delete("/api/me/mytt/cookie", async (request, reply) => {
         try {
-            const userId = getRequiredAppUserId(request);
-
-            await deleteMyttCookieForUser(userId);
+            getRequiredAppUserId(request);
 
             return {
                 ok: true

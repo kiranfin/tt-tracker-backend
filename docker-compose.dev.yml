@@ -1,0 +1,12 @@
+# Nur für die Entwicklung auf dem eigenen Rechner:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+# Veröffentlicht Postgres auf 127.0.0.1:5432 (z.B. für `npm run dev` auf dem Host oder psql).
+# Auf dem Server wird diese Datei nicht benutzt, dort hat die Datenbank keinen Port.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks:
+      # db_net ist intern, dort funktioniert kein veröffentlichter Port. Dafür braucht es das normale Netz.
+      - db_net
+      - default

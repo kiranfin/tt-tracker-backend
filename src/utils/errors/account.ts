@@ -1,12 +1,19 @@
 import type { FastifyReply } from "fastify";
 import { ZodError } from "zod";
 import { AppUserRequiredError, InvalidAppUserError } from "../../appUser.js";
-import { MyttAccountRequiredError, MyttSessionExpiredError } from "../../myttSessionStore.js";
 import { InvalidTokenError } from "../../authToken.js";
 import { InvalidEmailError, InvalidUsernameError, MIN_PASSWORD_LENGTH, PasswordTooShortError, UserNotFoundError } from "../../authStore.js";
-import { AccountStoreError } from "../../jsonStore.js";
+import { AccountStoreUnavailableError } from "../../db/errors.js";
 
-/** Invalid input, account, token and myTischtennis session errors. */
+/** The route is gone because the app now fetches the data on the device itself. */
+export class AppUpdateRequiredError extends Error {
+    constructor() {
+        super("App update required");
+        this.name = "AppUpdateRequiredError";
+    }
+}
+
+/** Invalid input, account, token and app update errors. */
 export function mapInputAndAccountError(error: unknown, reply: FastifyReply): FastifyReply | null {
     if (error instanceof ZodError) {
         return reply.code(400).send({
@@ -51,8 +58,8 @@ export function mapInputAndAccountError(error: unknown, reply: FastifyReply): Fa
         });
     }
 
-    // The accounts file is not readable or writable. That is a server problem, the input is fine.
-    if (error instanceof AccountStoreError) {
+    // The accounts database is not reachable. That is a server problem, the input is fine.
+    if (error instanceof AccountStoreUnavailableError) {
         return reply.code(503).send({
             error: {
                 code: "ACCOUNT_STORE_UNAVAILABLE",
@@ -98,25 +105,11 @@ export function mapInputAndAccountError(error: unknown, reply: FastifyReply): Fa
         });
     }
 
-    if (error instanceof MyttAccountRequiredError) {
-        return reply.code(403).send({
+    if (error instanceof AppUpdateRequiredError) {
+        return reply.code(410).send({
             error: {
-                code: "MYTT_ACCOUNT_REQUIRED",
-                message:
-                    "Für diese Funktion ist eine eigene oder freigegebene myTischtennis-Session nötig."
-            }
-        });
-    }
-
-    if (error instanceof MyttSessionExpiredError) {
-        return reply.code(401).send({
-            error: {
-                code: error.delegated
-                    ? "MYTT_SHARED_SESSION_EXPIRED"
-                    : "MYTT_AUTH_EXPIRED",
-                message: error.delegated
-                    ? "Die freigegebene myTischtennis-Session ist abgelaufen."
-                    : "Deine myTischtennis-Session ist abgelaufen. Bitte Cookie erneuern."
+                code: "APP_UPDATE_REQUIRED",
+                message: "Bitte aktualisiere die App."
             }
         });
     }

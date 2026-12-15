@@ -1,6 +1,6 @@
 import { config } from "../config.js";
-import { writeJsonLog } from "../fileLogger.js";
-import { loadCacheFromFile, saveCacheToFile } from "./persistence.js";
+import { writeJsonLog } from "../logger.js";
+import { loadCacheFromDb, saveCacheToDb } from "./persistence.js";
 import { ResilientCache, type ReadThroughParams } from "./resilientCache.js";
 import type { LoadOrigin, ReadThroughResult } from "./types.js";
 
@@ -71,36 +71,42 @@ export function getCacheStatus() {
     return {
         ...cache.status(),
         persist: {
-            enabled: persist.enabled,
-            file: persist.file
+            enabled: persist.enabled
         }
     };
 }
 
-/** Loads the persisted cache and then persists it regularly. */
+/** Loads the persisted cache from Postgres and then persists it regularly. */
 export async function initCachePersistence() {
     if (!persist.enabled) {
         return;
     }
 
     try {
-        await loadCacheFromFile(cache, persist.file);
+        await loadCacheFromDb(cache);
     } catch (error) {
         console.warn("Could not load persisted cache", error);
     }
 
-    setInterval(() => void flushCacheToDisk(), persist.intervalMs).unref();
+    setInterval(() => void flushCache(), persist.intervalMs).unref();
 }
 
-/** Persists the cache immediately, e.g. on shutdown. */
-export async function flushCacheToDisk() {
+// Saving runs one after another: the run on shutdown waits for a timer run that is still going.
+let saving: Promise<void> = Promise.resolve();
+
+/** Persists the cache immediately, e.g. on shutdown. An error is logged and the cache keeps running. */
+export function flushCache(): Promise<void> {
     if (!persist.enabled) {
-        return;
+        return Promise.resolve();
     }
 
-    try {
-        await saveCacheToFile(cache, persist.file);
-    } catch (error) {
-        console.error("Could not persist cache", error);
-    }
+    saving = saving.then(async () => {
+        try {
+            await saveCacheToDb(cache);
+        } catch (error) {
+            console.error("Could not persist cache", error);
+        }
+    });
+
+    return saving;
 }
