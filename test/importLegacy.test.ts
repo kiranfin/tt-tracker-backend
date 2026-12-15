@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -87,6 +87,7 @@ before(() => {
     const sqlite = new DatabaseSync(join(dir, "store.db"));
 
     sqlite.exec(`
+        PRAGMA journal_mode = WAL;
         CREATE TABLE mytt_grants (id TEXT PRIMARY KEY, owner_user_id TEXT, grantee_user_id TEXT, scopes TEXT,
             expires_at TEXT, created_at TEXT, revoked_at TEXT);
         CREATE TABLE mytt_snapshots (user_id TEXT PRIMARY KEY, nuid TEXT, ttr TEXT, ttr_fetched_at INTEGER,
@@ -190,6 +191,14 @@ describe("importLegacy", () => {
 
         assert.equal(await count("users"), 2);
         assert.equal(await count("mytt_grants"), 2);
+    });
+
+    it("reads the WAL database from a copy and leaves the source folder untouched", async () => {
+        const report = await importLegacy(db(), dir);
+
+        assert.equal(report.tables.mytt_snapshots.read, 2);
+        assert.equal(existsSync(join(dir, "store.db-shm")), false);
+        assert.equal(existsSync(join(dir, "store.db-wal")), false);
     });
 
     it("works with an empty folder", async () => {

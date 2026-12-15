@@ -1,5 +1,6 @@
 import "dotenv/config";
-import { existsSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -174,13 +175,28 @@ function parseGrant(raw: unknown): GrantInput | string {
     };
 }
 
-function openLegacySqlite(file: string, notes: string[]): DatabaseSync | null {
+type LegacySqliteCopy = { dir: string; file: string };
+
+/**
+ * Kopiert store.db (samt -wal, falls vorhanden) in ein temporäres Verzeichnis. Die alte Datenbank läuft im WAL Modus,
+ * und SQLite braucht dafür beim Lesen eine schreibbare -shm Datei. Auf dem schreibgeschützten Mount (`./data:/legacy:ro`)
+ * oder in einem Ordner, der nicht uid 1000 gehört, würde das Öffnen sonst scheitern. Das Original bleibt unberührt.
+ */
+function copyLegacySqlite(file: string, notes: string[]): LegacySqliteCopy | null {
     if (!existsSync(file)) {
         notes.push(`${file}: nicht gefunden, übersprungen`);
         return null;
     }
 
-    return new DatabaseSync(file, { readOnly: true });
+    const dir = mkdtempSync(join(tmpdir(), "legacy-store-"));
+    const target = join(dir, "store.db");
+    copyFileSync(file, target);
+
+    if (existsSync(`${file}-wal`)) {
+        copyFileSync(`${file}-wal`, `${target}-wal`);
+    }
+
+    return { dir, file: target };
 }
 
 function selectAll(sqlite: DatabaseSync, table: string, notes: string[]): Array<Record<string, unknown>> {
@@ -326,7 +342,8 @@ export async function importLegacy(db: Db, dir: string, options: { dryRun?: bool
             });
 
             // ---- SQLite ----
-            const sqlite = openLegacySqlite(join(dir, "store.db"), report.notes);
+            const sqliteCopy = copyLegacySqlite(join(dir, "store.db"), report.notes);
+            const sqlite = sqliteCopy ? new DatabaseSync(sqliteCopy.file) : null;
 
             try {
                 // ---- Freigaben: erst die aus store.db, dann die ganz alten aus mytt-sessions.json ----
@@ -401,6 +418,10 @@ export async function importLegacy(db: Db, dir: string, options: { dryRun?: bool
                 }
             } finally {
                 sqlite?.close();
+
+                if (sqliteCopy) {
+                    rmSync(sqliteCopy.dir, { recursive: true, force: true });
+                }
             }
 
             // ---- Cache (optional) ----
